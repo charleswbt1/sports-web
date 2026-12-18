@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/dashboard.css">
   <script src="/config.js" defer></script>
   <script src="js/api.js" defer></script>
+  <script src="js/operations.js" defer></script>
   <script src="js/admin-forms.js" defer></script>
   <script src="js/dashboard.js" defer></script>
 </head>
@@ -90,6 +91,7 @@
         <div class="table-toolbar">
           <div class="search-box"><label class="sr-only" for="records-search">Buscar registros</label><span aria-hidden="true">⌕</span><input id="records-search" type="search" placeholder="Buscar en los registros…" autocomplete="off"></div>
           <div class="select-box"><label for="status-filter">Estado</label><select id="status-filter"><option value="">Todos</option><option value="active">Activo</option><option value="inactive">Inactivo</option></select></div>
+          <div id="month-filter-wrap" class="select-box" hidden><label for="month-filter">Mes</label><input id="month-filter" type="month" aria-label="Filtrar por mes"></div>
           <p id="records-count" role="status"></p>
         </div>
         <p id="records-status" class="table-status" role="status"></p>

@@ -3,6 +3,7 @@
 // Formularios compartidos por los módulos que ya tienen rutas de escritura.
 // Los permisos de la interfaz mejoran la navegación; la API valida cada operación.
 (function () {
+    const operations = window.NovaOperations;
     const $ = id => document.getElementById(id);
     const element = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -155,6 +156,7 @@
     };
 
     function allowed(resource, action, profile, row) {
+        if (operations?.has(resource)) return operations.allowed(resource, action, profile, row);
         if (!Object.hasOwn(config, resource) || !profile?.organization?.id || !profile.user?.id) return false;
         const isSuper = profile.user.is_super_admin === true;
         const org = profile.organization;
@@ -224,6 +226,7 @@
 
     function rowActions(resource, profile, row) {
         if (typeof row?.id !== 'string' || !/^[A-Za-z0-9_-]{1,150}$/.test(row.id)) return [];
+        if (operations?.has(resource)) return operations.rowActions(resource, profile, row);
         return ['edit', 'access', 'view', 'enrollments', 'deactivate', 'activate'].filter(action => allowed(resource, action, profile, row));
     }
 
@@ -244,6 +247,7 @@
         let groupEditor = null;
         let studentEditor = null;
         let enrollmentEditor = null;
+        let operationEditor = null;
 
         function error(message = '') {
             $('dialog-error').textContent = message;
@@ -254,11 +258,11 @@
             busy = value;
             fields.disabled = value || unresolved || current?.action === 'view';
             submit.disabled = value || unresolved;
-            submit.hidden = current?.action === 'view' || (current?.action === 'enrollments' && !enrollmentEditor?.canAdd);
+            submit.hidden = current?.action === 'view' || (operations?.has(current?.resource) && !['deactivate','activate'].includes(current?.action) && !operationEditor?.canSave) || (current?.action === 'enrollments' && !enrollmentEditor?.canAdd);
             $('dialog-close').disabled = value;
             $('dialog-cancel').disabled = value;
             form.setAttribute('aria-busy', String(value));
-            submit.textContent = value ? 'Procesando…' : current?.action === 'deactivate' ? 'Desactivar' : current?.action === 'activate' ? 'Reactivar' : current?.action === 'enrollments' ? 'Inscribir' : 'Guardar';
+            submit.textContent = value ? 'Procesando…' : current?.action === 'deactivate' ? 'Desactivar' : current?.action === 'activate' ? 'Reactivar' : current?.action === 'enrollments' ? 'Inscribir' : current?.action === 'participants' ? 'Registrar participante' : current?.action === 'read' ? 'Marcar leída' : 'Guardar';
             $('dialog-cancel').textContent = ['view','enrollments'].includes(current?.action) ? 'Cerrar' : 'Cancelar';
         }
 
@@ -277,6 +281,7 @@
             groupEditor = null;
             studentEditor = null;
             enrollmentEditor = null;
+            operationEditor = null;
             unresolved = false;
         }
 
@@ -1180,15 +1185,16 @@
             groupEditor = null;
             studentEditor = null;
             enrollmentEditor = null;
+            operationEditor = null;
             unresolved = false;
             fields.replaceChildren();
             error();
-            const { noun } = config[resource];
-            const labels = { create: 'Registrar', edit: 'Editar', deactivate: 'Desactivar', activate: 'Reactivar', access: 'Administrar acceso de', view: 'Consultar', enrollments: 'Inscripciones de' };
+            const { noun } = operations?.has(resource) ? operations.configs[resource] : config[resource];
+            const labels = { create: 'Registrar', edit: 'Editar', deactivate: 'Desactivar', activate: 'Reactivar', access: 'Administrar acceso de', view: 'Consultar', enrollments: 'Inscripciones de', attendance: 'Asistencia de', participants: 'Participantes de', read: 'Leer' };
             $('dialog-title').textContent = labels[action] + ' ' + noun;
-            const scoped = ['sports_centers', 'roles', 'memberships', 'disciplines', 'teachers', 'groups', 'students'].includes(resource);
-            const subject = row && (resource === 'users' ? nameOf(row) : ['teachers','students'].includes(resource) && row.user ? nameOf(row.user) : row.name || row.user_id || row.id);
-            $('dialog-description').textContent = action === 'enrollments' ? subject + ' · ' + getOrganizationName() : scoped ? 'Organización: ' + getOrganizationName() : subject || 'Datos de ' + noun;
+            const scoped = operations?.has(resource) || ['sports_centers', 'roles', 'memberships', 'disciplines', 'teachers', 'groups', 'students'].includes(resource);
+            const subject = row && (operations?.has(resource) ? row.name || row.title || row.concept || row.group_name || row.receipt_number || row.id : resource === 'users' ? nameOf(row) : ['teachers','students'].includes(resource) && row.user ? nameOf(row.user) : row.name || row.user_id || row.id);
+            $('dialog-description').textContent = operations?.has(resource) && subject ? subject + ' · ' + getOrganizationName() : action === 'enrollments' ? subject + ' · ' + getOrganizationName() : scoped ? 'Organización: ' + getOrganizationName() : subject || 'Datos de ' + noun;
             const confirming = action === 'deactivate' || (action === 'activate' && resource !== 'memberships');
             fields.hidden = confirming;
             $('dialog-confirm').hidden = !confirming;
@@ -1198,6 +1204,13 @@
                 const consequences = {
                     sports_centers: 'El backend aún no dispone de una ruta para reactivar centros.',
                     organizations: 'Las cuentas ya no podrán seleccionar esta organización mientras esté inactiva.',
+                    class_sessions: 'Se cancelará la clase si no tiene asistencias registradas.',
+                    evaluations: 'El resultado se conservará en el historial.',
+                    payment_plans: 'Los cargos existentes no cambiarán.',
+                    charges: 'Solo se cancelará si no tiene pagos aplicados.',
+                    payments: 'Se anulará el registro y se restablecerá el saldo del cargo. No se efectúa una devolución bancaria.',
+                    events: 'Se cerrará el registro de participantes.',
+                    notifications: 'El mensaje dejará de aparecer en la bandeja.',
                     students: 'Se cerrarán sus inscripciones activas y se liberarán los cupos. La cuenta y membresía se mantienen.',
                     groups: 'Se conservará el historial del grupo.',
                     teachers: 'No se desactivarán la cuenta, la membresía ni los roles del usuario.',
@@ -1208,6 +1221,9 @@
                 $('dialog-confirm').textContent = action === 'activate'
                     ? '¿Reactivar "' + name + '"? Volverá a estar disponible para las cuentas autorizadas.'
                     : '¿Desactivar "' + name + '"? El registro se conservará. ' + consequences[resource];
+            } else if (operations?.has(resource)) {
+                if (action === 'view' || action === 'read') operationEditor = operations.render({resource,action,row,options:{},fields,element,profile,runAction:runOperationAction});
+                else fields.append(element('p','form-hint full','Cargando opciones…'));
             } else if (resource === 'students') {
                 if (action === 'view' || action === 'edit') renderStudent(row, { users: [] }, false);
                 else if (action === 'enrollments' && (!allowed(resource, 'edit', profile, row) || row.state !== 'active')) {
@@ -1228,7 +1244,22 @@
 
             setBusy(false);
             dialog.showModal();
-            if (confirming || action === 'view') $('dialog-cancel').focus();
+            if (confirming || action === 'view' || action === 'read') $('dialog-cancel').focus();
+            else if (operations?.has(resource)) {
+                setBusy(true);
+                try {
+                    const options=await operations.loadOptions(api,resource,action,row,profile);
+                    const latest=await api.me();
+                    if (latest?.user?.id!==current.userId || latest?.organization?.id!==current.orgId || !allowed(resource,action,latest,row)) {
+                        setBusy(false);close();onSessionChanged('Tu organización o permisos cambiaron.');return;
+                    }
+                    fields.replaceChildren();
+                    operationEditor=operations.render({resource,action,row,options,fields,element,profile:latest,runAction:runOperationAction});
+                } catch(err) {
+                    if(err.status===401||err.status===403){setBusy(false);close();onSessionChanged(err.message||'El acceso cambió.');return;}
+                    fields.replaceChildren();unresolved=true;error(err.message||'No se pudieron cargar las opciones.');
+                } finally {setBusy(false);}
+            }
             else if (['memberships', 'teachers', 'groups'].includes(resource) ||
                 (resource === 'students' && (action === 'create' || (action === 'enrollments' && !enrollmentEditor)))) {
                 setBusy(true);
@@ -1275,6 +1306,25 @@
             } else fields.querySelector('input:not([readonly])')?.focus();
         }
 
+        async function runOperationAction(sub, method, extra, message) {
+            if(busy||unresolved||!current||!operations?.has(current.resource)||!allowed(current.resource,'edit',getProfile(),current.row))return;
+            if(!window.confirm(message))return;
+            const task=current;error();setBusy(true);let written=false;
+            try{
+                const latest=await api.me();
+                if(latest?.user?.id!==task.userId||latest?.organization?.id!==task.orgId||!allowed(task.resource,'edit',latest,task.row)){
+                    setBusy(false);close();onSessionChanged('Tu organización o permisos cambiaron.');return;
+                }
+                await api.operationAction(task.resource,sub,method,task.row.id,undefined,extra);written=true;
+                setBusy(false);close();await onSaved('Registro actualizado correctamente.');
+            }catch(err){
+                if(written){onSessionChanged('La operación se guardó; actualiza el panel.');return;}
+                if(err.status===401||err.status===403){setBusy(false);close();onSessionChanged(err.message||'El acceso cambió.');return;}
+                if(!err.status||err.status>=500){unresolved=true;error('No se pudo confirmar. Cierra y actualiza la lista.');}
+                else error(err.message||'No se pudo guardar.');
+            }finally{setBusy(false);}
+        }
+
         async function save(event) {
             event.preventDefault();
             if (!current || busy || unresolved || current.action === 'view') return;
@@ -1282,7 +1332,12 @@
             let data;
             error();
             try {
-                if (task.action === 'enrollments') {
+                if (operations?.has(task.resource)) {
+                    if (!['deactivate','activate'].includes(task.action)) {
+                        if (!operationEditor?.canSave) return;
+                        data=operationEditor.read();
+                    }
+                } else if (task.action === 'enrollments') {
                     if (!enrollmentEditor?.canAdd) return;
                     data = enrollmentEditor.read();
                 } else if (['create','edit','access'].includes(task.action) || (task.resource === 'memberships' && task.action === 'activate')) data = payload();
@@ -1302,7 +1357,8 @@
                     onSessionChanged('Tu organización o permisos cambiaron. Revisa los datos antes de guardar.');
                     return;
                 }
-                if (task.action === 'enrollments') await api.enrollStudent(task.row.id, data);
+                if (operations?.has(task.resource)) await operations.save(api,task,data);
+                else if (task.action === 'enrollments') await api.enrollStudent(task.row.id, data);
                 else if (task.action === 'create') await api.createRecord(task.resource, data);
                 else if (task.action === 'edit') await api.updateRecord(task.resource, task.row.id, data);
                 else if (task.action === 'access') await api.updateUserAccess(task.row.id, data);
@@ -1311,7 +1367,7 @@
                 written = true;
                 setBusy(false);
                 close();
-                await onSaved(task.action === 'enrollments' ? 'Inscripción registrada correctamente.' : task.action === 'create' ? 'Registro creado correctamente.' : ['edit','access'].includes(task.action) ? 'Cambios guardados correctamente.' : task.action === 'activate' ? 'Registro reactivado correctamente.' : 'Registro desactivado correctamente.');
+                await onSaved(operations?.has(task.resource) ? 'Operación registrada correctamente.' : task.action === 'enrollments' ? 'Inscripción registrada correctamente.' : task.action === 'create' ? 'Registro creado correctamente.' : ['edit','access'].includes(task.action) ? 'Cambios guardados correctamente.' : task.action === 'activate' ? 'Registro reactivado correctamente.' : 'Registro desactivado correctamente.');
             } catch (err) {
                 if (written) {
                     onSessionChanged('La operación se guardó, pero no pudimos actualizar el panel. Vuelve a consultar.');

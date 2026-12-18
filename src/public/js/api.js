@@ -62,7 +62,15 @@
             disciplines: '/api/disciplines',
             teachers: '/api/teachers',
             groups: '/api/groups',
-            students: '/api/students'
+            students: '/api/students',
+            class_sessions: '/api/class-sessions',
+            evaluations: '/api/evaluations',
+            payment_plans: '/api/payment-plans',
+            charges: '/api/charges',
+            payments: '/api/payments',
+            events: '/api/events',
+            notifications: '/api/notifications',
+            my_notifications: '/api/notifications/inbox'
         });
 
         function pathFor(resource, id) {
@@ -86,7 +94,7 @@
 
         function deactivateRecord(resource, id) {
             if (resource === 'organizations') return updateRecord(resource, id, { state: 'inactive' });
-            if (!['sports_centers', 'roles', 'memberships', 'disciplines', 'teachers', 'groups', 'students'].includes(resource)) throw new ApiError('La baja no está disponible en este módulo.');
+            if (!['sports_centers', 'roles', 'memberships', 'disciplines', 'teachers', 'groups', 'students', 'class_sessions', 'evaluations', 'payment_plans', 'charges', 'payments', 'events', 'notifications'].includes(resource)) throw new ApiError('La baja no está disponible en este módulo.');
             return request(pathFor(resource, id), 'DELETE');
         }
 
@@ -103,8 +111,33 @@
             return path + '&' + new URLSearchParams({ enrollment_id: enrollmentId });
         }
 
+        function operationOptions(resource, params = {}) {
+            if (!['class_sessions','evaluations','payment_plans','charges','payments','events','notifications'].includes(resource)) throw new ApiError('Opciones no disponibles.');
+            const query = new URLSearchParams();
+            if (params.event_id !== undefined) {
+                if (resource !== 'events' || !/^[A-Za-z0-9_-]{1,150}$/.test(params.event_id)) throw new ApiError('Evento inválido.');
+                query.set('event_id', params.event_id);
+            }
+            return request(pathFor(resource) + '/options' + (query.size ? '?' + query : ''));
+        }
+
+        function operationAction(resource, sub, method, id, data, extra = {}) {
+            const methods = {'class_sessions:attendance':['GET','PATCH'],'events:participants':['POST','DELETE'],'notifications:read':['PATCH']};
+            if (!methods[resource + ':' + sub]?.includes(method)) throw new ApiError('Operación no disponible.');
+            pathFor(resource, id);
+            if (id === undefined) throw new ApiError('Identificador requerido.');
+            const query = new URLSearchParams({id});
+            if (extra.participant_id !== undefined) {
+                if (resource !== 'events' || !/^[A-Za-z0-9_-]{1,150}$/.test(extra.participant_id)) throw new ApiError('Participante inválido.');
+                query.set('participant_id', extra.participant_id);
+            }
+            return request(pathFor(resource) + '/' + sub + '?' + query, method, data);
+        }
+
         return {
             listRecords,
+            operationOptions,
+            operationAction,
             createRecord,
             updateRecord,
             deactivateRecord,

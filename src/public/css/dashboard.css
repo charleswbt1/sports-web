@@ -250,3 +250,21 @@ tbody tr:hover { background:#162641; }
 .guardian-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .guardian-grid .dialog-field label { display:flex; flex-direction:column; gap:5px; }
 @media(max-width:600px) { .guardian-grid { grid-template-columns:1fr; } }
+
+/* Agrupación del menú superior; mantiene el panel sin barra lateral. */
+.panel-nav-group { position:relative; min-width:0; }
+.panel-nav-group > summary { display:flex; align-items:center; gap:8px; list-style:none; min-height:54px; padding:0 17px; color:#b5c3d9; font-size:13px; font-weight:650; cursor:pointer; border-bottom:3px solid transparent; white-space:nowrap; }
+.panel-nav-group > summary::-webkit-details-marker { display:none; }
+.panel-nav-group > summary:hover, .panel-nav-group[open] > summary { background:#14233b; color:white; }
+.panel-nav-group > summary.nav-current { background:#172c50; color:#86b3ff; border-color:var(--blue); }
+.nav-chevron { color:#9bb9e2; margin-left:3px; }
+.panel-nav-menu { position:absolute; z-index:40; top:100%; left:0; min-width:230px; padding:6px; border:1px solid #354e74; border-radius:0 0 9px 9px; background:#101b30; box-shadow:0 14px 34px #0008; }
+.panel-nav-menu a { display:flex; justify-content:flex-start; min-height:40px; border-bottom:0; border-left:3px solid transparent; border-radius:5px; }
+.operation-value { line-height:1.5; color:#dce9ff; white-space:pre-line; overflow-wrap:anywhere; padding:9px 12px; border:1px solid #344765; background:#0d1729; border-radius:6px; }
+.operation-attendance { margin-top:8px; display:grid; gap:10px; }
+@media(max-width:790px){
+  .panel-nav-group > summary { min-height:41px; border-bottom:0; border-left:3px solid transparent; padding:0 12px; border-radius:5px; }
+  .panel-nav-menu { position:static; min-width:0; box-shadow:none; border:0; border-radius:5px; padding:3px 3px 3px 17px; }
+  .panel-nav.open { max-height:65dvh; overflow-y:auto; }
+}
+#month-filter { background:#0b1425; color:#e6efff; border:1px solid #3b506d; border-radius:7px; padding:9px 12px; min-height:42px; font:inherit; font-size:13px; color-scheme:dark; }
