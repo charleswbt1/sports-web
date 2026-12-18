@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080e1c">
+  <title>Mi espacio | Nova Sport</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/access.css">
+  <script src="/config.js" defer></script>
+  <script src="js/api.js" defer></script>
+  <script src="js/auth.js" defer></script>
+</head>
+<body class="access-page">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Nova Sport - Inicio"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>NOVA<span class="brand-accent">SPORT</span><small>COMUNIDAD DEPORTIVA</small></span></a>
+      <nav class="access-nav" aria-label="Cuenta">
+        <a id="back-home" class="button button-outline" href="/">← Inicio</a>
+        <button id="logout" class="button button-outline" type="button" hidden>Cerrar sesión</button>
+      </nav>
+    </div>
+  </header>
+  <main class="auth-layout" id="auth-main">
+    <aside class="auth-visual" aria-hidden="true">
+      <div class="auth-visual-copy">
+        <span class="auth-rule"></span>
+        <h2>Entrena.<br>Crece.<br><em>Supera tus límites.</em></h2>
+        <p>Tu comunidad deportiva, en un solo lugar.</p>
+      </div>
+    </aside>
+    <div class="auth-content">
+      <div class="auth-inner" id="auth-inner">
+        <noscript><p class="auth-alert" role="alert">Activa JavaScript para entrar a tu cuenta.</p></noscript>
+        <p id="status-message" class="auth-alert" role="alert" hidden></p>
+        <p id="busy-message" class="auth-busy" role="status" aria-live="polite">Comprobando sesión…</p>
+        <section id="loading-view" class="auth-view" aria-labelledby="loading-title">
+          <span id="loading-spinner" class="auth-spinner" aria-hidden="true"></span>
+          <h1 id="loading-title">Preparando tu espacio</h1>
+          <button id="retry" class="button button-outline" type="button" hidden>Volver a intentar</button>
+        </section>
+        <section id="login-view" class="auth-view" aria-labelledby="login-title" hidden>
+          <p class="section-kicker"><span></span> ACCESO A NOVA SPORT</p>
+          <h1 id="login-title" tabindex="-1">Bienvenido<br>de nuevo.</h1>
+          <p class="auth-description">Inicia sesión para acceder a tu comunidad deportiva.</p>
+          <form id="login-form" class="auth-form" method="post" action="/access.html">
+            <fieldset id="login-fields" disabled>
+              <div class="form-field">
+                <label for="email">Correo electrónico</label>
+                <input type="email" id="email" name="email" autocomplete="username" placeholder="tu@correo.com" required maxlength="254">
+              </div>
+              <div class="form-field">
+                <label for="password">Contraseña</label>
+                <div class="password-field">
+                  <input type="password" id="password" name="password" autocomplete="current-password" required maxlength="72" placeholder="Tu contraseña">
+                  <button id="password-toggle" class="password-toggle" type="button" aria-controls="password" aria-pressed="false">Mostrar</button>
+                </div>
+              </div>
+              <button type="submit" class="button button-primary auth-submit">Iniciar sesión <span aria-hidden="true">→</span></button>
+            </fieldset>
+          </form>
+          <p class="auth-help">¿Todavía no tienes acceso? Contacta al administrador de tu organización deportiva.</p>
+        </section>
+        <section id="organizations-view" class="auth-view" aria-labelledby="organizations-title" hidden>
+          <p class="section-kicker"><span></span> TU COMUNIDAD</p>
+          <h1 id="organizations-title" tabindex="-1">Elige tu<br>organización.</h1>
+          <p id="organizations-description" class="auth-description"></p>
+          <div id="organizations-list" class="organizations-list"></div>
+          <p id="empty-organizations" class="auth-empty" hidden>No tienes organizaciones activas asignadas. Contacta con tu administrador para obtener acceso.</p>
+          <button type="button" id="return-workspace" class="button button-outline" hidden>Volver a mi espacio</button>
+          <form id="create-form" class="auth-form create-form" method="post" action="/access.html" hidden>
+            <h2>Crear organización</h2>
+            <p>Registra una nueva organización deportiva.</p>
+            <fieldset id="create-fields" disabled>
+              <div class="form-field">
+                <label for="organization-name">Nombre de la organización</label>
+                <input id="organization-name" name="name" required maxlength="200" placeholder="Academia deportiva">
+              </div>
+              <div class="form-field">
+                <label for="organization-slug">Identificador único</label>
+                <input id="organization-slug" name="slug" required maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="academia-deportiva" autocapitalize="none" spellcheck="false">
+                <small>Minúsculas, números y guiones.</small>
+              </div>
+              <button type="submit" class="button button-primary auth-submit">Crear organización <span aria-hidden="true">+</span></button>
+            </fieldset>
+          </form>
+        </section>
+        <footer class="auth-footer">Nova Sport · Comunidad deportiva</footer>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

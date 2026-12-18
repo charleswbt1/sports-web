@@ -1,0 +1,470 @@
+'use strict';
+
+(function () {
+    const api = window.NovaApi;
+    const admin = window.NovaAdmin;
+    const $ = id => document.getElementById(id);
+    const text = (id, value) => { $(id).textContent = value; };
+    const element = (tag, className, content) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (content !== undefined) node.textContent = content;
+        return node;
+    };
+
+    const nameOf = user => [user.first_name, user.last_name, user.second_last_name].filter(Boolean).join(' ') || user.nick_name || user.id || 'Deportista';
+    const initials = name => name.trim().split(/\s+/).slice(0, 2).map(part => [...part][0] || '').join('').toUpperCase();
+    const stateColumn = { label: 'Estado', key: 'state' };
+
+    // Módulos con rutas de consulta implementadas en SportBack.
+    const modules = [
+        { key: 'organizations', label: 'Organizaciones', icon: '◈', description: 'Consulta y administra las organizaciones.', full: true, global: true,
+            columns: [{ label: 'Organización', key: 'name' }, { label: 'Identificador', key: 'slug' }, { label: 'Correo', key: 'email' }, stateColumn] },
+        { key: 'sports_centers', label: 'Centros deportivos', icon: '⌂', description: 'Consulta y administra los centros deportivos a los que tienes acceso.',
+            columns: [{ label: 'Centro deportivo', key: 'name' }, { label: 'Teléfono', key: 'phone' }, { label: 'Correo', key: 'email' }, stateColumn] },
+        { key: 'users', label: 'Usuarios', icon: '♙', description: 'Consulta los usuarios y administra sus datos y acceso cuando tengas autorización.', full: true, global: true,
+            columns: [{ label: 'Nombre', value: nameOf }, { label: 'Usuario', key: 'nick_name' },
+                { label: 'Correo', key: 'email', superOnly: true },
+                { label: 'Acceso', value: row => row.has_access === true ? 'Habilitado' : row.has_access === false ? 'Deshabilitado' : '—', superOnly: true },
+                { label: 'ID', key: 'id' }, stateColumn] },
+        { key: 'roles', label: 'Roles', icon: '⚿', description: 'Consulta y configura los roles y permisos de la organización.', full: true,
+            columns: [{ label: 'Rol', key: 'name' }, { label: 'Código', key: 'code' }, { label: 'Permisos', value: row => Array.isArray(row.permissions) ? row.permissions.length : '—' }, stateColumn] },
+        { key: 'memberships', label: 'Membresías', icon: '▤', description: 'Vincula usuarios, roles y centros deportivos de la organización.', full: true,
+            columns: [{ label: 'Usuario', value: row => membershipNames.get(row.user_id) || row.user_id }, { label: 'Roles asignados', value: row => Array.isArray(row.role_ids) ? row.role_ids.length : '—' },
+                { label: 'Alcance', value: row => row.all_sports_centers ? 'Todos los centros' : (Array.isArray(row.sports_center_ids) ? row.sports_center_ids.length + ' centros' : '—') }, stateColumn] },
+        { key: 'disciplines', label: 'Disciplinas', icon: '◇', description: 'Administra las disciplinas deportivas, sus niveles y requisitos.',
+            columns: [{ label: 'Disciplina', key: 'name' }, { label: 'Código', key: 'code' },
+                { label: 'Niveles activos', value: row => Array.isArray(row.levels) ? row.levels.filter(level => level?.state !== 'inactive').length + ' de ' + row.levels.length : '0' },
+                { label: 'Publicación', value: row => row.is_public === true ? 'Preparada' : 'Privada' }, stateColumn] },
+        { key: 'teachers', label: 'Profesores', icon: '♙', description: 'Gestiona los perfiles deportivos y especialidades de los profesores de tu organización.', full: true,
+            columns: [{ label: 'Profesor', value: row => row.user ? nameOf(row.user) : row.user_id },
+                { label: 'Número', key: 'employee_number' },
+                { label: 'Especialidades', value: row => {
+                    const details = new Map((row.specialty_details || []).map(item => [item.id, item.name]));
+                    return (Array.isArray(row.specialties) ? row.specialties : []).map(id => details.get(id) || id).join(', ');
+                } },
+                { label: 'Experiencia', value: row => Number.isInteger(row.experience_years) ? row.experience_years + ' años' : '—' },
+                stateColumn] },
+        { key: 'groups', label: 'Grupos', icon: '▦', description: 'Organiza las clases semanales por centro, disciplina y profesor.',
+            columns: [{ label: 'Grupo', key: 'name' }, { label: 'Centro', value: row => row.center?.name || row.sports_center_id },
+                { label: 'Disciplina', value: row => row.discipline?.name || row.discipline_id },
+                { label: 'Profesores', value: row => {
+                    const people = new Map((row.teacher_details || []).map(item => [item.id, item.user ? nameOf(item.user) : item.id]));
+                    return (Array.isArray(row.teacher_ids) ? row.teacher_ids : []).map(id => people.get(id) || id).join(', ');
+                } },
+                { label: 'Horario', value: row => {
+                    const days = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+                    const schedules = Array.isArray(row.schedules) ? row.schedules : [];
+                    return schedules.map(item => (days[item.day_of_week - 1] || '—') + ' ' + item.start_time + '–' + item.end_time).join(', ');
+                } },
+                { label: 'Ocupación', value: row => (row.enrolled_count ?? 0) + ' / ' + (row.capacity ?? '—') }, stateColumn] },
+        { key: 'students', label: 'Alumnos', icon: '♙', description: 'Administra los perfiles de los alumnos y sus inscripciones en grupos.', full: true,
+            columns: [{ label: 'Alumno', value: row => row.user ? nameOf(row.user) : row.user_id },
+                { label: 'Matrícula', key: 'enrollment_number' },
+                { label: 'Inscripciones activas', value: row => (Array.isArray(row.enrollments) ? row.enrollments : []).filter(item => item.state === 'active').length },
+                { label: 'Registro', key: 'registration_date' }, stateColumn] }
+    ];
+    const future = {
+        class_sessions: 'Clases y asistencias', evaluations: 'Evaluaciones', payment_plans: 'Planes de pago',
+        charges: 'Cargos', payments: 'Pagos', events: 'Eventos', announcements: 'Comunicados',
+        notifications: 'Notificaciones', audits: 'Auditoría'
+    };
+
+    let profile = null;
+    let organizations = [];
+    let available = [];
+    let active = null;
+    let rows = [];
+    let membershipNames = new Map();
+    let sequence = 0;
+    let closing = false;
+    let loaded = false;
+
+    function canRead(module, current = profile) {
+        if (!current?.organization?.id) return false;
+        // Usuarios y organizaciones son globales únicamente para superadmin.
+        if (module.global && current.user?.is_super_admin === true) return true;
+        const context = current.organization;
+        return (!module.full || context.all_sports_centers === true) &&
+            Array.isArray(context.permissions) && context.permissions.includes(module.key + '.read');
+    }
+
+    function currentOrganization() {
+        return organizations.find(org => org.id === profile.organization.id)?.name || profile.organization.id;
+    }
+
+    function setError(message = '') {
+        text('panel-error', message);
+        $('panel-error').hidden = !message;
+    }
+
+    function setNotice(message = '') {
+        text('panel-notice', message);
+        $('panel-notice').hidden = !message;
+    }
+
+    function setLoading(heading, detail, retry = false) {
+        $('overview-view').hidden = true;
+        $('records-view').hidden = true;
+        $('panel-loading').hidden = false;
+        text('loading-heading', heading);
+        text('loading-detail', detail);
+        $('panel-spinner').hidden = retry;
+        $('retry-panel').hidden = !retry;
+    }
+
+    function resetRecords() {
+        $('new-record').hidden = true;
+        active = null;
+        rows = [];
+        membershipNames.clear();
+        $('table-body').replaceChildren();
+        $('table-head').replaceChildren();
+        $('records-table').hidden = true;
+        $('records-footer').hidden = true;
+        text('records-count', '');
+        text('records-status', '');
+        $('records-search').value = '';
+        $('status-filter').value = '';
+    }
+
+    function makeIcon(icon) {
+        const node = element('span', 'nav-icon', icon);
+        node.setAttribute('aria-hidden', 'true');
+        return node;
+    }
+
+    function makeNav(key, label, icon, selected) {
+        const link = element('a');
+        link.href = '#' + key;
+        link.append(makeIcon(icon), element('span', '', label));
+        if (selected) link.setAttribute('aria-current', 'page');
+        link.addEventListener('click', closeMenu);
+        return link;
+    }
+
+    function renderNav(key) {
+        const nav = $('panel-nav');
+        nav.replaceChildren(makeNav('inicio', 'Inicio', '⌂', key === 'inicio'));
+        for (const item of available) nav.append(makeNav(item.key, item.label, item.icon, key === item.key));
+        text('mobile-section', key === 'inicio' ? 'Inicio' : available.find(item => item.key === key)?.label || '');
+        $('panel-nav-wrap').hidden = false;
+    }
+
+    function closeMenu() {
+        $('panel-nav').classList.remove('open');
+        $('panel-menu-toggle').setAttribute('aria-expanded', 'false');
+    }
+
+    function renderHeader() {
+        const name = nameOf(profile.user);
+        const org = currentOrganization();
+        text('header-org', org);
+        text('header-user', name);
+        text('header-initials', initials(name));
+        text('header-role', profile.user.is_super_admin === true ? 'Superadministrador' : 'Cuenta de organización');
+        $('panel-account').hidden = false;
+    }
+
+    function renderOverview() {
+        $('panel-loading').hidden = true;
+        $('records-view').hidden = true;
+        $('overview-view').hidden = false;
+        text('today-date', new Intl.DateTimeFormat('es-MX', { dateStyle: 'long' }).format(new Date()));
+        text('welcome-title', 'Hola, ' + (profile.user.first_name || profile.user.nick_name || 'deportista') + '.');
+        text('summary-org', currentOrganization());
+        const scope = profile.organization;
+        text('summary-scope', scope.all_sports_centers === true ? 'Toda la organización' :
+            Array.isArray(scope.sports_center_ids) ? scope.sports_center_ids.length + ' centros asignados' : 'Centros asignados');
+        text('summary-modules', available.length);
+        const grid = $('quick-modules');
+        grid.replaceChildren();
+        for (const item of available) {
+            const link = element('a', 'quick-card');
+            link.href = '#' + item.key;
+            const icon = element('span', 'summary-icon', item.icon);
+            icon.setAttribute('aria-hidden', 'true');
+            link.append(icon, element('h3', '', item.label), element('p', '', item.description), element('span', 'quick-link', 'Consultar →'));
+            grid.append(link);
+        }
+        $('empty-modules').hidden = available.length !== 0;
+        const permissions = Array.isArray(scope.permissions) ? scope.permissions : [];
+        const planned = Object.entries(future).filter(([key]) => permissions.includes(key + '.read'));
+        $('future-modules').replaceChildren(...planned.map(([, name]) => element('li', '', name)));
+        $('future-section').hidden = planned.length === 0;
+    }
+
+    function readValue(column, row) {
+        const value = column.value ? column.value(row) : row[column.key];
+        if (column.key === 'state') return value === 'active' ? 'Activo' : value === 'inactive' ? 'Inactivo' : 'Sin estado';
+        return value == null || value === '' ? '—' : String(value);
+    }
+
+    function normalize(value) {
+        return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    }
+
+    function actionsFor(row) {
+        return admin.rowActions(active.key, profile, row);
+    }
+
+    function isCurrentOrganization(row) {
+        return active.key === 'organizations' && profile.user.is_super_admin === true &&
+            row.id === profile.organization.id && row.state === 'active';
+    }
+
+    function hasActions() {
+        return rows.some(row => actionsFor(row).length || isCurrentOrganization(row));
+    }
+
+    function actionCell(row) {
+        const td = element('td');
+        const box = element('div', 'row-actions');
+        const labels = { edit: 'Editar', access: 'Acceso', view: active.key === 'disciplines' ? 'Ver niveles' : ['teachers','students'].includes(active.key) ? 'Ver perfil' : active.key === 'groups' ? 'Ver grupo' : 'Ver permisos', enrollments: 'Inscripciones', deactivate: 'Desactivar', activate: 'Reactivar' };
+        for (const action of actionsFor(row)) {
+            const button = element('button', 'row-button' + (action === 'deactivate' ? ' danger' : ''), labels[action]);
+            button.type = 'button';
+            button.setAttribute('aria-label', labels[action] + ' ' + (active.key === 'users' ? nameOf(row) : ['teachers','students'].includes(active.key) && row.user ? nameOf(row.user) : row.name || row.user_id || row.id));
+            button.addEventListener('click', () => manager.open(active.key, action, row));
+            box.append(button);
+        }
+        if (isCurrentOrganization(row)) {
+            const hint = element('span', 'row-current', 'Cambia de organización para desactivarla');
+            hint.title = 'Cambia de organización antes de desactivarla.';
+            box.append(hint);
+        }
+        td.append(box);
+        return td;
+    }
+
+    function visibleColumns(module) {
+        return module.columns.filter(col => !col.superOnly || profile.user.is_super_admin === true);
+    }
+
+    function renderRows() {
+        if (!active) return;
+        const term = normalize($('records-search').value);
+        const status = $('status-filter').value;
+        const filtered = rows.filter(row => {
+            if (status && row.state !== status) return false;
+            return !term || visibleColumns(active).some(col => normalize(readValue(col, row)).includes(term));
+        });
+        const body = $('table-body');
+        const withActions = hasActions();
+        body.replaceChildren();
+        for (const row of filtered) {
+            const tr = element('tr');
+            for (const col of visibleColumns(active)) {
+                const td = element('td');
+                const value = readValue(col, row);
+                if (col.key === 'state') {
+                    const state = row.state === 'active' ? 'active' : row.state === 'inactive' ? 'inactive' : '';
+                    td.append(element('span', 'status-label ' + state, value));
+                } else td.textContent = value;
+                tr.append(td);
+            }
+            if (withActions) tr.append(actionCell(row));
+            body.append(tr);
+        }
+        text('records-count', filtered.length + ' de ' + rows.length + ' registros recibidos');
+        $('records-table').hidden = filtered.length === 0;
+        $('records-footer').hidden = false;
+        text('records-status', filtered.length ? '' : rows.length ? 'No hay coincidencias con los filtros.' : 'No hay registros disponibles.');
+    }
+
+    async function showRecords(module, token) {
+        active = module;
+        $('panel-loading').hidden = true;
+        $('overview-view').hidden = true;
+        $('records-view').hidden = false;
+        text('records-heading', module.label);
+        text('records-crumb', module.label);
+        text('records-description', profile.user.is_super_admin === true && module.global
+            ? module.description + ' Alcance global de superadministrador.' : module.description);
+        text('records-status', 'Consultando registros…');
+        $('refresh-records').disabled = true;
+        $('records-search').disabled = true;
+        $('status-filter').disabled = true;
+        const beforeOrg = profile.organization.id;
+        const beforeUser = profile.user.id;
+        try {
+            const data = await api.listRecords(module.key);
+            if (token !== sequence) return;
+            let people = [];
+            const userModule = modules.find(item => item.key === 'users');
+            if (module.key === 'memberships' && canRead(userModule)) {
+                try {
+                    const result = await api.listRecords('users');
+                    if (Array.isArray(result)) people = result;
+                } catch { /* Si el directorio no está disponible, se conserva el ID. */ }
+            }
+            if (token !== sequence) return;
+            // Antes de presentar datos, comprueba que la sesión y el contexto
+            // siguen siendo los mismos (por ejemplo, si hubo un cambio en otra pestaña).
+            const latest = await api.me();
+            if (token !== sequence) return;
+            if (!latest?.organization?.id) {
+                window.location.replace('/access.html');
+                return;
+            }
+            if (latest.user?.id !== beforeUser || latest.organization.id !== beforeOrg ||
+                !canRead(module, latest) || (latest.organization.all_sports_centers !== profile.organization.all_sports_centers) ||
+                JSON.stringify(latest.organization.sports_center_ids || []) !== JSON.stringify(profile.organization.sports_center_ids || [])) {
+                setLoading('Tu acceso cambió', 'Actualiza el panel para consultar el contexto vigente.', true);
+                return;
+            }
+            if (!Array.isArray(data)) throw new Error('La API devolvió un formato de consulta inesperado.');
+            profile = latest;
+            available = modules.filter(item => canRead(item));
+            renderHeader();
+            renderNav(module.key);
+            rows = data.filter(row => row && typeof row === 'object');
+            if (module.key === 'memberships' && canRead(userModule)) {
+                membershipNames = new Map(people.filter(user => typeof user?.id === 'string').map(user => [user.id, nameOf(user) + ' · ' + user.id]));
+            }
+            const headers = visibleColumns(module).map(col => {
+                const th = element('th', '', col.label);
+                th.scope = 'col';
+                return th;
+            });
+            if (hasActions()) {
+                const th = element('th', '', 'Acciones');
+                th.scope = 'col';
+                headers.push(th);
+            }
+            $('table-head').replaceChildren(...headers);
+            const canCreate = admin.allowed(module.key, 'create', profile);
+            $('new-record').hidden = !canCreate;
+            const createLabels = {
+                organizations: '+ Nueva organización', sports_centers: '+ Nuevo centro', users: '+ Nuevo usuario',
+                roles: '+ Nuevo rol', memberships: '+ Nueva membresía', disciplines: '+ Nueva disciplina', teachers: '+ Nuevo profesor', groups: '+ Nuevo grupo', students: '+ Nuevo alumno'
+            };
+            $('new-record').textContent = createLabels[module.key] || '+ Nuevo registro';
+            renderRows();
+            loaded = true;
+        } catch (error) {
+            if (token !== sequence) return;
+            if (error.status === 401) { window.location.replace('/access.html'); return; }
+            text('records-status', error.status === 403 ? 'No tienes autorización para esta consulta. Actualiza el panel para verificar tus permisos.' : error.message || 'No se pudo completar la consulta.');
+        } finally {
+            if (token === sequence) {
+                $('refresh-records').disabled = false;
+                $('records-search').disabled = !loaded;
+                $('status-filter').disabled = !loaded;
+            }
+        }
+    }
+
+    async function load() {
+        if (closing || manager.isBusy()) return;
+        if (manager.isOpen()) manager.close();
+        const token = ++sequence;
+        loaded = false;
+        closeMenu();
+        resetRecords();
+        setError();
+        setNotice();
+        // Oculta el contexto anterior durante la validación.
+        $('panel-account').hidden = true;
+        $('panel-nav-wrap').hidden = true;
+        setLoading('Comprobando sesión', 'Conectando con Nova Sport…');
+        if (!api) {
+            setLoading('Configuración no disponible', 'Ejecuta el proyecto desde Express.', true);
+            return;
+        }
+        try {
+            const next = await api.me();
+            if (token !== sequence) return;
+            if (!next?.user?.id || !next.organization?.id) {
+                window.location.replace('/access.html');
+                return;
+            }
+            const list = await api.organizations();
+            if (token !== sequence) return;
+            if (!Array.isArray(list)) throw new Error('No se pudo comprobar la lista de organizaciones.');
+            profile = next;
+            organizations = list.filter(org => typeof org?.id === 'string');
+            available = modules.filter(item => canRead(item));
+            const requested = window.location.hash.slice(1) || 'inicio';
+            const module = available.find(item => item.key === requested);
+            const key = module?.key || 'inicio';
+            if (requested !== key) window.history.replaceState(null, '', '#inicio');
+            renderHeader();
+            renderNav(key);
+            if (module) await showRecords(module, token);
+            else renderOverview();
+        } catch (error) {
+            if (token !== sequence) return;
+            if (error.status === 401) { window.location.replace('/access.html'); return; }
+            setLoading('No pudimos comprobar tu sesión', error.message || 'Vuelve a intentar.', true);
+        }
+    }
+
+    const manager = admin.createManager({
+        api,
+        getProfile: () => profile,
+        getOrganizationName: currentOrganization,
+        onSaved: async message => {
+            await load();
+            setNotice(message);
+        },
+        onSessionChanged: async message => {
+            await load();
+            setError(message);
+        }
+    });
+
+    $('new-record').addEventListener('click', () => {
+        if (loaded && active) manager.open(active.key, 'create');
+    });
+
+    $('panel-menu-toggle').addEventListener('click', () => {
+        const open = $('panel-menu-toggle').getAttribute('aria-expanded') === 'true';
+        if (open) closeMenu();
+        else {
+            $('panel-nav').classList.add('open');
+            $('panel-menu-toggle').setAttribute('aria-expanded', 'true');
+        }
+    });
+
+    $('retry-panel').addEventListener('click', load);
+    $('refresh-records').addEventListener('click', load);
+    $('records-search').addEventListener('input', renderRows);
+    $('status-filter').addEventListener('change', renderRows);
+    $('panel-logout').addEventListener('click', async () => {
+        if (closing || manager.isBusy()) return;
+        if (manager.isOpen()) manager.close();
+        closing = true;
+        ++sequence;
+        resetRecords();
+        $('panel-logout').disabled = true;
+        $('panel-nav-wrap').hidden = true;
+        setLoading('Cerrando sesión', '');
+        try {
+            await api.logout();
+            window.location.replace('/access.html');
+        } catch (error) {
+            if (error.status === 401) window.location.replace('/access.html');
+            else {
+                closing = false;
+                $('panel-logout').disabled = false;
+                setLoading('No se pudo cerrar la sesión', 'Vuelve a intentar o comprueba tu conexión.', true);
+                setError(error.message || 'No se pudo cerrar la sesión.');
+            }
+        }
+    });
+
+    document.querySelector('.skip-link').addEventListener('click', event => {
+        event.preventDefault();
+        $('panel-main').focus();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeMenu();
+    });
+    window.addEventListener('hashchange', load);
+    window.addEventListener('pageshow', event => { if (event.persisted) load(); });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !manager.isOpen()) load();
+    });
+    load();
+})();

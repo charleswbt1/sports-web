@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080e1c">
+  <meta name="description" content="Descubre disciplinas deportivas y forma parte de la comunidad Nova Sport.">
+  <title>Nova Sport | El deporte transforma vidas</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/catalog.js" defer></script>
+  <script src="js/main.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Nova Sport - Inicio"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>NOVA<span class="brand-accent">SPORT</span><small>COMUNIDAD DEPORTIVA</small></span></a>
+      <button class="menu-toggle" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Abrir menú"><span></span><span></span><span></span></button>
+      <nav id="navigation" class="main-nav" aria-label="Navegación principal">
+        <a href="#inicio" class="nav-home">Inicio</a>
+        <a href="#disciplinas">Disciplinas</a>
+        <a href="#eventos">Eventos</a>
+        <a href="#comunidad">Comunidad</a>
+        <a class="button button-outline nav-access" href="access.html">Iniciar sesión <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="contenido">
+    <section class="hero" id="inicio">
+      <div class="hero-photo" role="img" aria-label="Atleta de taekwondo practicando una patada en un gimnasio"></div>
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <p class="hero-kicker"><span></span> COMUNIDAD DEPORTIVA MULTIDISCIPLINARIA</p>
+          <h1>El deporte<br>transforma <em>vidas.</em></h1>
+          <p class="hero-description">Descubre tu disciplina, supera tus límites y forma parte de una comunidad que crece contigo.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#disciplinas">Explorar disciplinas <span aria-hidden="true">→</span></a>
+            <a class="button button-ghost" href="#comunidad">Conoce Nova Sport <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="disciplines section" id="disciplinas">
+      <div class="container">
+        <div class="section-head">
+          <div><h2>Una disciplina para ti.</h2></div>
+          <p>Sea cual sea tu objetivo, descubre una forma de moverte, aprender y avanzar a tu ritmo.</p>
+        </div>
+        <div class="filter-bar" role="group" aria-label="Filtrar disciplinas">
+          <button type="button" class="filter active" data-filter="all" aria-pressed="true">Todas</button>
+          <button type="button" class="filter" data-filter="martial" aria-pressed="false">Artes marciales</button>
+          <button type="button" class="filter" data-filter="wellness" aria-pressed="false">Bienestar</button>
+          <button type="button" class="filter" data-filter="fitness" aria-pressed="false">Entrenamiento</button>
+        </div>
+        <div class="discipline-grid" id="discipline-grid" aria-live="polite"></div>
+        <noscript><p>Activa JavaScript para explorar el catálogo de disciplinas.</p></noscript>
+      </div>
+    </section>
+
+    <section class="events section" id="eventos">
+      <div class="container events-layout">
+        <div class="event-intro">
+          
+          <h2>Próximos<br>encuentros.</h2>
+          <p>Participa en competencias, exhibiciones, talleres y actividades que unen a nuestra comunidad.</p>
+          <p class="event-note">La agenda se publicará aquí cuando los centros deportivos registren sus eventos.</p>
+        </div>
+        <article class="event-feature">
+          <div class="event-image" role="img" aria-label="Práctica deportiva de taekwondo"></div>
+          <div class="event-content">
+            <span class="event-label">TIPOS DE EVENTOS</span>
+            <h3>Más allá del entrenamiento</h3>
+            <div class="event-types">
+              <span>Competencias</span><span>Exhibiciones</span><span>Talleres</span>
+            </div>
+            <button class="text-link" data-open="event-info" type="button">Conoce las actividades <span aria-hidden="true">→</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="community section" id="comunidad">
+      <div class="container">
+        <div class="section-head">
+          <div><h2>Todo conecta contigo.</h2></div>
+          <p>Una plataforma para que alumnos, profesores y centros deportivos compartan una mejor experiencia.</p>
+        </div>
+        <div class="portal-grid">
+          <article class="portal-card"><h3>Alumnos y tutores</h3><p>Consulta tus horarios, asistencias, mensualidades y próximos eventos.</p><a href="access.html">Acceso de alumnos <span aria-hidden="true">↗</span></a></article>
+          <article class="portal-card"><h3>Profesores</h3><p>Organiza tus grupos, planifica clases y acompaña el progreso de cada alumno.</p><a href="access.html">Acceso de profesores <span aria-hidden="true">↗</span></a></article>
+          <article class="portal-card"><h3>Centros deportivos</h3><p>Administra tus disciplinas, inscripciones, pagos y actividades desde un solo lugar.</p><a href="access.html">Acceso administrativo <span aria-hidden="true">↗</span></a></article>
+        </div>
+      </div>
+    </section>
+    <section class="cta-band">
+      <div class="container cta-inner"><div><h2>El siguiente paso depende de ti.</h2><p>Encuentra la actividad que te inspira a seguir avanzando.</p></div><a class="button button-primary" href="#disciplinas">Explora las disciplinas <span aria-hidden="true">→</span></a></div>
+    </section>
+  </main>
+  <footer class="footer">
+    <div class="container footer-main">
+      <div><a class="brand" href="#inicio" aria-label="Nova Sport - Inicio"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>NOVA<span class="brand-accent">SPORT</span></span></a></div>
+      <nav aria-label="Enlaces de pie de página"><a href="#disciplinas">Disciplinas</a><a href="#eventos">Eventos</a><a href="#comunidad">Comunidad</a><a href="access.html">Acceder</a></nav>
+    </div>
+    <div class="container footer-bottom"><span>© <span id="year">2026</span> Nova Sport</span></div>
+  </footer>
+
+  <dialog id="detail-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-content">
+      <button class="dialog-close" aria-label="Cerrar" type="button">×</button>
+      <img id="dialog-image" alt="" hidden>
+      <div class="dialog-body"><p class="section-kicker" id="dialog-category"></p><h2 id="dialog-title"></h2><p id="dialog-description"></p><ul id="dialog-list"></ul><p id="dialog-note" class="dialog-note"></p><button class="button button-primary dialog-done" type="button">Entendido</button></div>
+    </div>
+  </dialog>
+</body>
+</html>

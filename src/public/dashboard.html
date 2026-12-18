@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080e1c">
+  <title>Panel | Nova Sport</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <script src="/config.js" defer></script>
+  <script src="js/api.js" defer></script>
+  <script src="js/admin-forms.js" defer></script>
+  <script src="js/dashboard.js" defer></script>
+</head>
+<body class="dashboard-page">
+  <a class="skip-link" href="#panel-main">Ir al contenido</a>
+  <header class="panel-header">
+    <div class="panel-width panel-top">
+      <a class="brand" href="/dashboard.html" aria-label="Nova Sport - Panel"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>NOVA<span class="brand-accent">SPORT</span><small>MI ESPACIO DEPORTIVO</small></span></a>
+      <div class="panel-account" id="panel-account" hidden>
+        <a class="org-switch" href="/access.html?choose=1" title="Cambiar organización">
+          <span class="org-symbol" aria-hidden="true">◈</span>
+          <span class="account-text"><small>Organización</small><strong id="header-org"></strong></span>
+          <span aria-hidden="true" class="switch-chevron">⌄</span>
+        </a>
+        <div class="account-user">
+          <span class="user-avatar" id="header-initials" aria-hidden="true"></span>
+          <span class="account-text"><strong id="header-user"></strong><small id="header-role"></small></span>
+        </div>
+        <button type="button" id="panel-logout" class="panel-button panel-logout">Salir <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+    <div id="panel-nav-wrap" class="panel-nav-wrap" hidden>
+      <div class="panel-width">
+        <button type="button" id="panel-menu-toggle" class="panel-menu-toggle" aria-expanded="false" aria-controls="panel-nav"><span aria-hidden="true">☰</span> Menú <span id="mobile-section"></span></button>
+        <nav id="panel-nav" class="panel-nav" aria-label="Menú principal"></nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="panel-width panel-main" id="panel-main" tabindex="-1">
+    <noscript><p class="panel-alert" role="alert">Activa JavaScript para continuar.</p></noscript>
+    <p id="panel-error" class="panel-alert" role="alert" hidden></p>
+    <p id="panel-notice" class="panel-notice" role="status" hidden></p>
+    <section id="panel-loading" class="panel-loading">
+      <span id="panel-spinner" class="panel-spinner" aria-hidden="true"></span>
+      <h1 id="loading-heading">Comprobando sesión</h1>
+      <p id="loading-detail" role="status">Conectando con Nova Sport…</p>
+      <button class="panel-button" type="button" id="retry-panel" hidden>Volver a intentar</button>
+      <a class="panel-text-button" href="/access.html">Ir al acceso →</a>
+    </section>
+
+    <section id="overview-view" hidden>
+      <div class="panel-page-heading">
+        <div><p class="path-label">Mi espacio / Inicio</p><h1>Panel de control</h1></div>
+        <p id="today-date" class="panel-date"></p>
+      </div>
+      <section class="welcome-banner" aria-labelledby="welcome-title">
+        <div>
+          <h2 id="welcome-title"></h2>
+          <p>Consulta y administra las áreas disponibles de tu organización.</p>
+          <a href="/access.html?choose=1" class="panel-button panel-button-blue">Cambiar organización <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+      <div class="summary-grid" aria-label="Resumen de tu acceso">
+        <article class="summary-card"><span class="summary-icon">◈</span><div><span>Organización activa</span><strong id="summary-org"></strong></div></article>
+        <article class="summary-card"><span class="summary-icon">⌂</span><div><span>Alcance de acceso</span><strong id="summary-scope"></strong></div></article>
+        <article class="summary-card"><span class="summary-icon">▦</span><div><span>Módulos disponibles</span><strong id="summary-modules"></strong></div></article>
+      </div>
+      <section class="module-section" aria-labelledby="module-title">
+        <div class="panel-section-header"><div><h2 id="module-title">Accesos rápidos</h2><p>Consulta los módulos que están habilitados para tu cuenta.</p></div></div>
+        <div id="quick-modules" class="quick-grid"></div>
+        <p id="empty-modules" class="panel-empty" hidden>No hay módulos de consulta habilitados para tu cuenta. Contacta con tu administrador.</p>
+      </section>
+      <section id="future-section" class="future-section" hidden aria-labelledby="future-title">
+        <div class="panel-section-header"><div><h2 id="future-title">En preparación</h2><p>Áreas autorizadas que todavía no tienen una pantalla de consulta.</p></div></div>
+        <ul id="future-modules" class="future-list"></ul>
+      </section>
+    </section>
+
+    <section id="records-view" hidden aria-labelledby="records-heading">
+      <div class="panel-page-heading records-heading">
+        <div><p class="path-label"><a href="#inicio">Mi espacio</a> / <span id="records-crumb"></span></p><h1 id="records-heading" tabindex="-1"></h1><p id="records-description"></p></div>
+        <div class="records-actions">
+          <button class="panel-button" id="refresh-records" type="button"><span aria-hidden="true">↻</span> Actualizar</button>
+          <button class="panel-button panel-button-blue" id="new-record" type="button" hidden>+ Nuevo registro</button>
+        </div>
+      </div>
+      <section class="table-card">
+        <div class="table-toolbar">
+          <div class="search-box"><label class="sr-only" for="records-search">Buscar registros</label><span aria-hidden="true">⌕</span><input id="records-search" type="search" placeholder="Buscar en los registros…" autocomplete="off"></div>
+          <div class="select-box"><label for="status-filter">Estado</label><select id="status-filter"><option value="">Todos</option><option value="active">Activo</option><option value="inactive">Inactivo</option></select></div>
+          <p id="records-count" role="status"></p>
+        </div>
+        <p id="records-status" class="table-status" role="status"></p>
+        <div class="table-scroll" tabindex="0" aria-label="Registros de la consulta">
+          <table id="records-table" hidden>
+            <thead><tr id="table-head"></tr></thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+        <div class="table-footer" id="records-footer" hidden>La consulta muestra hasta 100 registros. Los filtros se aplican a los resultados recibidos.</div>
+      </section>
+    </section>
+  </main>
+  <dialog id="record-dialog" class="record-dialog" aria-labelledby="dialog-title">
+    <form id="record-form" method="dialog">
+      <header class="dialog-header">
+        <div><h2 id="dialog-title"></h2><p id="dialog-description"></p></div>
+        <button type="button" id="dialog-close" class="dialog-close-button" aria-label="Cerrar">×</button>
+      </header>
+      <div class="dialog-body">
+        <p id="dialog-error" class="panel-alert" role="alert" hidden></p>
+        <p id="dialog-confirm" class="dialog-confirm" hidden></p>
+        <fieldset id="dialog-fields" class="dialog-fields"></fieldset>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" id="dialog-cancel" class="panel-button">Cancelar</button>
+        <button type="submit" id="dialog-submit" class="panel-button panel-button-blue">Guardar</button>
+      </footer>
+    </form>
+  </dialog>
+  <footer class="panel-width panel-footer"><span>Nova Sport</span><a href="/">Portal público ↗</a></footer>
+</body>
+</html>
