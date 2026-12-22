@@ -27,8 +27,8 @@
         ['roles', 'Roles'], ['memberships', 'Membresías'], ['students', 'Alumnos'], ['teachers', 'Profesores'],
         ['disciplines', 'Disciplinas'], ['groups', 'Grupos'], ['class_sessions', 'Clases y asistencias'],
         ['evaluations', 'Evaluaciones'], ['payment_plans', 'Planes de pago'], ['charges', 'Cargos'],
-        ['payments', 'Pagos'], ['events', 'Eventos'], ['announcements', 'Comunicados'],
-        ['notifications', 'Notificaciones'], ['audits', 'Auditoría']
+        ['payments', 'Pagos'], ['events', 'Eventos'],
+        ['notifications', 'Notificaciones']
     ];
     const permissionActions = [['read', 'Consultar'], ['create', 'Crear'], ['update', 'Editar'], ['delete', 'Baja']];
     const nameOf = user => [user.first_name, user.last_name, user.second_last_name].filter(Boolean).join(' ') || user.nick_name || user.id;
@@ -254,6 +254,16 @@
             $('dialog-error').hidden = !message;
         }
 
+        const enhanced=new WeakSet();
+        function searchSelects(){
+            for(const select of fields.querySelectorAll('select')){
+                if(select.options.length<12||enhanced.has(select)||select.disabled)continue;
+                enhanced.add(select);
+                const search=element('input','select-search');search.type='search';search.placeholder='Buscar opción…';search.setAttribute('aria-label','Buscar opciones de '+(select.labels?.[0]?.textContent||'la lista'));
+                select.before(search);
+                search.addEventListener('input',()=>{const term=search.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();for(const option of select.options)option.hidden=!!option.value&&!option.selected&&!option.textContent.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(term);});
+            }
+        }
         function setBusy(value) {
             busy = value;
             fields.disabled = value || unresolved || current?.action === 'view';
@@ -264,6 +274,7 @@
             form.setAttribute('aria-busy', String(value));
             submit.textContent = value ? 'Procesando…' : current?.action === 'deactivate' ? 'Desactivar' : current?.action === 'activate' ? 'Reactivar' : current?.action === 'enrollments' ? 'Inscribir' : current?.action === 'participants' ? 'Registrar participante' : current?.action === 'read' ? 'Marcar leída' : 'Guardar';
             $('dialog-cancel').textContent = ['view','enrollments'].includes(current?.action) ? 'Cerrar' : 'Cancelar';
+            if(!value&&!unresolved&&current?.action!=='view')searchSelects();
         }
 
         function close() {
@@ -1159,7 +1170,8 @@
             if (current.resource === 'roles') {
                 if (creating && data.code === 'ADMIN') throw new Error('El código ADMIN está reservado.');
                 const selected = [...permissionInputs].filter(([, input]) => input.checked).map(([key]) => key);
-                const previous = asIds(current.row?.permissions).filter(key => permissionInputs.has(key));
+                if(!creating)for(const key of asIds(current.row?.permissions))if(/^(announcements|audits)\.(read|create|update|delete)$/.test(key))selected.push(key);
+                const previous = asIds(current.row?.permissions).filter(key=>permissionInputs.has(key)||/^(announcements|audits)\.(read|create|update|delete)$/.test(key));
                 if (creating || !sameSet(selected, previous)) data.permissions = selected;
             }
             if (current.resource === 'disciplines' && levelEditor) {

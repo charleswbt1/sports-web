@@ -11,6 +11,7 @@
   <script src="js/api.js" defer></script>
   <script src="js/operations.js" defer></script>
   <script src="js/admin-forms.js" defer></script>
+  <script src="js/workspace.js" defer></script>
   <script src="js/dashboard.js" defer></script>
 </head>
 <body class="dashboard-page">
@@ -28,6 +29,7 @@
           <span class="user-avatar" id="header-initials" aria-hidden="true"></span>
           <span class="account-text"><strong id="header-user"></strong><small id="header-role"></small></span>
         </div>
+        <a href="#my_notifications" class="panel-button bell-button" id="notification-bell" aria-label="Notificaciones"><span aria-hidden="true">🔔</span><span id="notification-count" class="notification-count" hidden></span></a>
         <button type="button" id="panel-logout" class="panel-button panel-logout">Salir <span aria-hidden="true">↗</span></button>
       </div>
     </div>
@@ -51,33 +53,9 @@
       <a class="panel-text-button" href="/access.html">Ir al acceso →</a>
     </section>
 
-    <section id="overview-view" hidden>
-      <div class="panel-page-heading">
-        <div><p class="path-label">Mi espacio / Inicio</p><h1>Panel de control</h1></div>
-        <p id="today-date" class="panel-date"></p>
-      </div>
-      <section class="welcome-banner" aria-labelledby="welcome-title">
-        <div>
-          <h2 id="welcome-title"></h2>
-          <p>Consulta y administra las áreas disponibles de tu organización.</p>
-          <a href="/access.html?choose=1" class="panel-button panel-button-blue">Cambiar organización <span aria-hidden="true">→</span></a>
-        </div>
-      </section>
-      <div class="summary-grid" aria-label="Resumen de tu acceso">
-        <article class="summary-card"><span class="summary-icon">◈</span><div><span>Organización activa</span><strong id="summary-org"></strong></div></article>
-        <article class="summary-card"><span class="summary-icon">⌂</span><div><span>Alcance de acceso</span><strong id="summary-scope"></strong></div></article>
-        <article class="summary-card"><span class="summary-icon">▦</span><div><span>Módulos disponibles</span><strong id="summary-modules"></strong></div></article>
-      </div>
-      <section class="module-section" aria-labelledby="module-title">
-        <div class="panel-section-header"><div><h2 id="module-title">Accesos rápidos</h2><p>Consulta los módulos que están habilitados para tu cuenta.</p></div></div>
-        <div id="quick-modules" class="quick-grid"></div>
-        <p id="empty-modules" class="panel-empty" hidden>No hay módulos de consulta habilitados para tu cuenta. Contacta con tu administrador.</p>
-      </section>
-      <section id="future-section" class="future-section" hidden aria-labelledby="future-title">
-        <div class="panel-section-header"><div><h2 id="future-title">En preparación</h2><p>Áreas autorizadas que todavía no tienen una pantalla de consulta.</p></div></div>
-        <ul id="future-modules" class="future-list"></ul>
-      </section>
-    </section>
+    <section id="overview-view" hidden></section>
+    <section id="metrics-view" hidden></section>
+    <section id="student-view" hidden></section>
 
     <section id="records-view" hidden aria-labelledby="records-heading">
       <div class="panel-page-heading records-heading">
@@ -105,6 +83,11 @@
       </section>
     </section>
   </main>
+  <dialog id="activity-dialog" class="record-dialog activity-dialog" aria-labelledby="activity-title">
+    <header class="dialog-header"><h2 id="activity-title"></h2><button type="button" class="dialog-close-button" id="activity-close" aria-label="Cerrar">×</button></header>
+    <div class="dialog-body" id="activity-body"></div>
+    <footer class="dialog-footer" id="activity-actions"></footer>
+  </dialog>
   <dialog id="record-dialog" class="record-dialog" aria-labelledby="dialog-title">
     <form id="record-form" method="dialog">
       <header class="dialog-header">

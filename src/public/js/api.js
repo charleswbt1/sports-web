@@ -48,7 +48,7 @@
                 const message = response.status >= 500 ? 'El servicio no está disponible por el momento.' :
                     response.status === 429 ? 'Demasiados intentos. Espera un momento antes de volver a intentar.' :
                     typeof result?.message === 'string' ? result.message.slice(0, 350) :
-                    'No se pudo completar la operación.';
+                    'No se pudo completar la operación (HTTP '+response.status+').';
                 throw new ApiError(message, response.status);
             }
             return result;
@@ -82,6 +82,15 @@
 
         function listRecords(resource) {
             return request(pathFor(resource) + '?limit=100');
+        }
+        async function getRecord(resource,id) {
+            const rows=await request(pathFor(resource,id));
+            if(!Array.isArray(rows)||!rows.length)throw new ApiError('Registro no disponible.',404);
+            return rows[0];
+        }
+        function dashboard(sub,params={}) {
+            const query=new URLSearchParams(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null&&v!==''));
+            return request('/api/dashboard/'+sub+(query.size?'?'+query:''));
         }
 
         function createRecord(resource, data) {
@@ -118,6 +127,10 @@
                 if (resource !== 'events' || !/^[A-Za-z0-9_-]{1,150}$/.test(params.event_id)) throw new ApiError('Evento inválido.');
                 query.set('event_id', params.event_id);
             }
+            if (params.charge_id !== undefined) {
+                if(resource!=='payments'||!(/^[A-Za-z0-9_-]{1,150}$/).test(params.charge_id))throw new ApiError('Cargo inválido.');
+                query.set('charge_id',params.charge_id);
+            }
             return request(pathFor(resource) + '/options' + (query.size ? '?' + query : ''));
         }
 
@@ -135,7 +148,11 @@
         }
 
         return {
-            listRecords,
+            listRecords, getRecord,
+            calendar: month=>dashboard('calendar',{month}),
+            metrics: params=>dashboard('metrics',params),
+            studentHistory: id=>dashboard('student',{id}),
+            unread: ()=>dashboard('unread'),
             operationOptions,
             operationAction,
             createRecord,

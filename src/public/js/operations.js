@@ -42,7 +42,7 @@
     const labels={
         class_sessions:{group_name:'Grupo',date:'Fecha',start_time:'Inicio',end_time:'Fin',topic:'Tema',location:'Lugar',description:'Descripción',observations:'Observaciones',status:'Estado'},
         evaluations:{student_name:'Alumno',teacher_name:'Profesor',title:'Título',date:'Fecha',description:'Descripción',type:'Tipo',criteria:'Criterios',score:'Puntuación',maximum_score:'Máxima',result:'Resultado',recommendations:'Recomendaciones',observations:'Observaciones',status:'Estado'},
-        payment_plans:{name:'Plan',code:'Código',description:'Descripción',amount:'Importe',frequency:'Frecuencia',billing_day:'Día de cobro',enrollment_fee:'Cuota de inscripción',grace_period_days:'Días de gracia',late_fee:'Recargo de referencia',allow_partial_payments:'Pagos parciales',currency:'Moneda',state:'Estado'},
+        payment_plans:{name:'Plan',code:'Código',amount:'Importe',frequency:'Frecuencia',billing_day:'Día de cobro',enrollment_fee:'Cuota de inscripción',currency:'Moneda',state:'Estado'},
         charges:{user_name:'Alumno',concept:'Concepto',type:'Tipo',period:'Periodo',issue_date:'Emisión',due_date:'Vencimiento',total:'Total',paid_amount:'Pagado',balance:'Saldo',description:'Descripción',observations:'Observaciones',status:'Estado'},
         payments:{user_name:'Alumno',receipt_number:'Folio',amount:'Importe',payment_date:'Fecha de pago',method:'Método',reference:'Referencia',observations:'Observaciones',status:'Estado'},
         events:{name:'Evento',center_name:'Centro',description:'Descripción',type:'Tipo',location:'Lugar',start_date:'Inicio',end_date:'Fin',registration_start_date:'Inicio del registro',registration_end_date:'Fin del registro',capacity:'Cupo',categories:'Categorías',requirements:'Requisitos',registration_fee:'Cuota',status:'Estado',observations:'Observaciones'},
@@ -124,10 +124,10 @@
                 if(options.multi){result[key]=inputs.filter(input=>input.checked).map(input=>input.value);continue;}
                 if(input.disabled)continue;
                 const raw=input.value.trim();
-                if(input.required&&!raw)throw new Error('Completa los campos obligatorios.');
+                if(input.required&&!raw)throw new Error('Completa el campo '+(input.previousElementSibling?.textContent||key)+'.');
                 if(options.type==='number'){
                     if(raw==='')result[key]=null;
-                    else{const number=Number(raw);if(!Number.isFinite(number)||(options.step===1&&!Number.isInteger(number))||(options.min!==undefined&&number<options.min)||(options.max!==undefined&&number>options.max))throw new Error('Número inválido: '+key);result[key]=number;}
+                    else{const number=Number(raw);if(!Number.isFinite(number)||(options.step===1&&!Number.isInteger(number))||(options.min!==undefined&&number<options.min)||(options.max!==undefined&&number>options.max))throw new Error('Revisa el importe o número de '+(input.previousElementSibling?.textContent||key)+'.');result[key]=number;}
                 }else if(options.type==='list')result[key]=raw.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
                 else if(options.boolean)result[key]=raw==='true';
                 else result[key]=raw||null;
@@ -150,7 +150,9 @@
             return api.operationOptions(resource,{event_id:row.id});
         }
         if(action==='edit'&&resource==='class_sessions')return {};
-        return api.operationOptions(resource);
+        const options=await api.operationOptions(resource,resource==='payments'&&row?.charge_id?{charge_id:row.charge_id}:{});
+        if(resource==='payments'&&row?.charge_id&&!(options.charges||[]).some(c=>c.id===row.charge_id))throw new Error('El cargo ya no tiene saldo disponible o no tienes acceso.');
+        return options;
     }
     function render({resource,action,row,options,fields,element,profile,runAction}){
         if(action==='view'||action==='read'){
@@ -260,18 +262,15 @@
             f.textarea('description','Descripción');f.textarea('recommendations','Recomendaciones');f.textarea('observations','Observaciones');
             fields.append(element('p','form-hint full','El nivel propuesto se registra como resultado; no modifica automáticamente la inscripción.'));
         }else if(resource==='payment_plans'){
-            f.text('name','Nombre',{required:true,wide:true});if(creating)f.text('code','Código',{required:true,maxLength:40});
+            f.text('name','Nombre',{required:true,wide:true});if(creating)f.text('code','Código',{required:true,maxLength:40,hint:'Ejemplo: MENSUALIDAD_01. Empieza con una letra.'});
             f.number('amount','Importe',{required:true,min:0.01,max:10000000});
             f.enumeration('frequency','Frecuencia',[['monthly','Mensual'],['one_time','Pago único']],'monthly');
             f.number('billing_day','Día de cobro (1–28)',{required:true,step:1,min:1,max:28,default:1});
             f.number('enrollment_fee','Cuota de inscripción',{required:true,default:0,max:10000000});
-            f.number('grace_period_days','Días de gracia (referencia)',{required:true,step:1,max:365,default:0});
-            f.number('late_fee','Recargo (referencia)',{required:true,default:0,max:10000000});
-            f.boolean('allow_partial_payments','Permitir pagos parciales');f.boolean('is_public','Preparar publicación');
-            f.textarea('description','Descripción');
+            f.boolean('is_public','Preparar publicación');
             f.multi('discipline_ids','Disciplinas (vacío: todas)',options.disciplines,row?.discipline_ids||[]);
             f.multi('group_ids','Grupos (vacío: todos)',options.groups,row?.group_ids||[]);
-            fields.append(element('p','form-hint full','La moneda corresponde a la organización. Gracia y recargos son informativos; no se aplican automáticamente.'));
+            fields.append(element('p','form-hint full','La moneda corresponde a la organización. Se aceptan abonos parciales sin recargos automáticos.'));
         }else if(resource==='charges'){
             const student=f.select('student_id','Alumno',options.students,{required:true,wide:true});
             const type=f.enumeration('type','Tipo',[['monthly','Mensualidad'],['enrollment','Cuota de inscripción'],['one_time','Pago único de plan'],['manual','Cargo manual']],'monthly');
@@ -308,17 +307,20 @@
             student.input.addEventListener('change',updateStudent);enrollment.input.addEventListener('change',updatePlans);type.input.addEventListener('change',updateType);updateType();
         }else if(resource==='payments'){
             const charge=f.select('charge_id','Cargo',options.charges,{required:true,wide:true});
-            f.text('receipt_number','Folio único de recibo',{required:true,maxLength:80});
+            f.text('receipt_number','Folio único de recibo',{required:true,maxLength:80,default:'REC-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)).toUpperCase()});
             const amount=f.number('amount','Importe recibido',{required:true,min:0.01,max:10000000});
             f.enumeration('method','Método',[['cash','Efectivo'],['transfer','Transferencia'],['card','Tarjeta registrada manualmente'],['other','Otro']],'cash');
             f.date('payment_date','Fecha del pago',{required:true,default:today()});
             f.text('reference','Referencia',{maxLength:1000});f.textarea('observations','Observaciones',{maxLength:1000});
             const hint=element('small','form-hint full','Selecciona el cargo para consultar su saldo.');fields.append(hint);
-            charge.input.addEventListener('change',()=>{
+            function balanceChanged(){
                 const item=(options.charges||[]).find(c=>c.id===charge.input.value);amount.input.value=item?String(item.balance):'';
-                amount.input.readOnly=!!item&&!item.allow_partial_payments;
-                if(item){amount.input.max=item.balance;hint.textContent='Saldo: '+money(item.balance,item.currency)+(item.allow_partial_payments?' · admite pagos parciales':' · requiere liquidación completa');}
-            });
+                amount.input.readOnly=false;
+                if(item){amount.input.max=item.balance;hint.textContent='Saldo pendiente: '+money(item.balance,item.currency)+' · admite abonos parciales';}
+                else{amount.input.max=10000000;hint.textContent='Selecciona un cargo vigente.';}
+            }
+            charge.input.addEventListener('change',balanceChanged);
+            if(charge.input.value)balanceChanged();
         }else if(resource==='events'){
             f.text('name','Nombre',{required:true,wide:true});
             if(creating)f.select('sports_center_id','Centro',options.centers,{required:true});

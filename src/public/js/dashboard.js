@@ -4,6 +4,8 @@
     const api = window.NovaApi;
     const admin = window.NovaAdmin;
     const operations = window.NovaOperations;
+    const workspace=window.NovaWorkspace;
+    const savedFilters=new Map();
     const $ = id => document.getElementById(id);
     const text = (id, value) => { $(id).textContent = value; };
     const element = (tag, className, content) => {
@@ -73,11 +75,11 @@
                 {label:'Puntuación',value:r=>r.score==null?'—':r.score+' / '+r.maximum_score},{label:'Resultado',value:r=>operations.labelStatus(r.result)},stateColumn]},
         { key:'payment_plans',label:'Planes de pago',icon:'▤',description:'Configura importes, frecuencias y reglas de cobro.',full:true,
             columns:[{label:'Plan',key:'name'},{label:'Código',key:'code'},{label:'Importe',value:r=>operations.money(r.amount,r.currency)},
-                {label:'Frecuencia',value:r=>r.frequency==='monthly'?'Mensual':'Pago único'},{label:'Parcialidades',value:r=>r.allow_partial_payments?'Sí':'No'},stateColumn]},
-        { key:'charges',label:'Cargos y mensualidades',icon:'＄',description:'Genera cargos por inscripción y consulta sus vencimientos y saldos.',full:true,
+                {label:'Frecuencia',value:r=>r.frequency==='monthly'?'Mensual':'Pago único'},stateColumn]},
+        { key:'charges',label:'Cobranza',icon:'＄',description:'Genera cargos por inscripción y consulta sus vencimientos y saldos.',full:true,
             columns:[{label:'Alumno',key:'user_name'},{label:'Concepto',key:'concept'},{label:'Vencimiento',key:'due_date'},
                 {label:'Total',value:r=>operations.money(r.total,r.currency)},{label:'Pagado',value:r=>operations.money(r.paid_amount,r.currency)},
-                {label:'Saldo',value:r=>operations.money(r.balance,r.currency)},{label:'Situación',value:r=>operations.labelStatus(r.status)},stateColumn]},
+                {label:'Saldo',value:r=>operations.money(r.balance,r.currency)},{label:'Situación',value:r=>r.state==='active'&&Number(r.balance)>0&&r.due_date<new Date().toLocaleDateString('sv-SE')?'Vencido · '+operations.labelStatus(r.status):operations.labelStatus(r.status)},stateColumn]},
         { key:'payments',label:'Pagos',icon:'＄',description:'Registra y consulta pagos manuales contra cargos pendientes.',full:true,
             columns:[{label:'Folio',key:'receipt_number'},{label:'Alumno',key:'user_name'},{label:'Importe',value:r=>operations.money(r.amount,r.currency)},
                 {label:'Fecha de pago',key:'payment_date'},{label:'Método',value:r=>({cash:'Efectivo',transfer:'Transferencia',card:'Tarjeta',other:'Otro'})[r.method]||r.method},
@@ -92,7 +94,6 @@
             columns:[{label:'Mensaje',key:'title'},{label:'Prioridad',value:r=>r.priority==='high'?'Alta':'Normal'},
                 {label:'Enviada',value:r=>typeof r.sent_date==='string'?r.sent_date.slice(0,10):'—'},{label:'Lectura',value:r=>r.is_read?'Leída':'Sin leer'}]}
     ];
-    const future = { announcements:'Comunicados', audits:'Auditoría' };
     const monthFields = {class_sessions:'date',evaluations:'date',charges:'due_date',payments:'payment_date',events:'start_date'};
 
     let profile = null;
@@ -115,6 +116,11 @@
             Array.isArray(context.permissions) && context.permissions.includes(module.key + '.read');
     }
 
+    const canMetrics=(p=profile)=>p?.user?.is_super_admin===true||p?.organization?.is_admin===true;
+    function filterKey(module=active){return profile&&module?[profile.user.id,profile.organization.id,module.key].join(':'):null;}
+    function rememberFilters(){const k=filterKey();if(k)savedFilters.set(k,{search:$('records-search').value,status:$('status-filter').value,month:$('month-filter').value});}
+    function restoreFilters(module){const f=savedFilters.get(filterKey(module));if(f){$('records-search').value=f.search;$('status-filter').value=f.status;$('month-filter').value=f.month;}}
+    function hideWorkspace(){for(const id of ['overview-view','metrics-view','student-view'])$(id).hidden=true;workspace.closeActivity();}
     function currentOrganization() {
         return organizations.find(org => org.id === profile.organization.id)?.name || profile.organization.id;
     }
@@ -130,7 +136,7 @@
     }
 
     function setLoading(heading, detail, retry = false) {
-        $('overview-view').hidden = true;
+        hideWorkspace();
         $('records-view').hidden = true;
         $('panel-loading').hidden = false;
         text('loading-heading', heading);
@@ -175,10 +181,11 @@
         const nav = $('panel-nav');
         nav.replaceChildren(makeNav('inicio', 'Inicio', '⌂', key === 'inicio'));
         const sections=[
-            ['Administración','◈',['organizations','sports_centers','users','roles','memberships']],
-            ['Deportivo','◇',['disciplines','teachers','groups','students','class_sessions','evaluations']],
+            ['Gestión deportiva','◇',['disciplines','teachers','groups']],
+            ['Alumnos','♙',['students']],
+            ['Actividades','▦',['class_sessions','evaluations','events']],
             ['Finanzas','＄',['payment_plans','charges','payments']],
-            ['Comunidad','✉',['events','notifications','my_notifications']]
+            ['Administración','◈',['organizations','sports_centers','users','roles','memberships','notifications']]
         ];
         for(const [label,icon,keys] of sections){
             const items=keys.map(id=>available.find(item=>item.key===id)).filter(Boolean);
@@ -192,7 +199,8 @@
             group.append(summary,menu);nav.append(group);
             group.addEventListener('toggle',()=>{if(group.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==group)other.open=false;});
         }
-        text('mobile-section', key === 'inicio' ? 'Inicio' : available.find(item => item.key === key)?.label || '');
+        if(canMetrics())nav.append(makeNav('metrics','Métricas','▥',key==='metrics'));
+        text('mobile-section', key==='metrics'?'Métricas':key==='inicio'?'Inicio':available.find(item=>item.key===key)?.label||'');
         $('panel-nav-wrap').hidden = false;
     }
 
@@ -208,36 +216,33 @@
         text('header-org', org);
         text('header-user', name);
         text('header-initials', initials(name));
-        text('header-role', profile.user.is_super_admin === true ? 'Superadministrador' : 'Cuenta de organización');
+        text('header-role', profile.user.is_super_admin === true ? 'Superadministrador' : profile.organization.is_admin?'Administrador':'Cuenta de organización');
         $('panel-account').hidden = false;
     }
 
-    function renderOverview() {
-        $('panel-loading').hidden = true;
-        $('records-view').hidden = true;
-        $('overview-view').hidden = false;
-        text('today-date', new Intl.DateTimeFormat('es-MX', { dateStyle: 'long' }).format(new Date()));
-        text('welcome-title', 'Hola, ' + (profile.user.first_name || profile.user.nick_name || 'deportista') + '.');
-        text('summary-org', currentOrganization());
-        const scope = profile.organization;
-        text('summary-scope', scope.all_sports_centers === true ? 'Toda la organización' :
-            Array.isArray(scope.sports_center_ids) ? scope.sports_center_ids.length + ' centros asignados' : 'Centros asignados');
-        text('summary-modules', available.length);
-        const grid = $('quick-modules');
-        grid.replaceChildren();
-        for (const item of available) {
-            const link = element('a', 'quick-card');
-            link.href = '#' + item.key;
-            const icon = element('span', 'summary-icon', item.icon);
-            icon.setAttribute('aria-hidden', 'true');
-            link.append(icon, element('h3', '', item.label), element('p', '', item.description), element('span', 'quick-link', 'Consultar →'));
-            grid.append(link);
-        }
-        $('empty-modules').hidden = available.length !== 0;
-        const permissions = Array.isArray(scope.permissions) ? scope.permissions : [];
-        const planned = Object.entries(future).filter(([key]) => permissions.includes(key + '.read'));
-        $('future-modules').replaceChildren(...planned.map(([, name]) => element('li', '', name)));
-        $('future-section').hidden = planned.length === 0;
+    function updateBell(token){
+        $('notification-count').hidden=true;
+        $('notification-bell').setAttribute('aria-label','Notificaciones');
+        api.unread().then(data=>{
+            if(token!==sequence||!profile)return;
+            const count=Number(data.count)||0;
+            text('notification-count',count>99?'99+':count);
+            $('notification-count').hidden=count===0;
+            $('notification-bell').setAttribute('aria-label',count+' notificaciones sin leer');
+        }).catch(()=>{});
+    }
+    async function openContext(resource,action,ref){
+        if(closing||manager.isBusy()||manager.isOpen())return;
+        const token=sequence,user=profile.user.id,org=profile.organization.id;
+        try{
+            const row=typeof ref==='string'?await api.getRecord(resource,ref):ref;
+            const latest=await api.me();
+            if(token!==sequence)return;
+            if(latest?.user?.id!==user||latest?.organization?.id!==org||!admin.allowed(resource,action,latest,row)){
+                await load();setError('Tu organización o permisos cambiaron, o la acción no está autorizada.');return;
+            }
+            profile=latest;await manager.open(resource,action,row);
+        }catch(err){if(token===sequence)setError(err.message||'No se pudo consultar el registro.');}
     }
 
     function readValue(column, row) {
@@ -251,7 +256,10 @@
     }
 
     function actionsFor(row) {
-        return admin.rowActions(active.key, profile, row);
+        const actions=admin.rowActions(active.key,profile,row);
+        if(active.key==='students'&&actions.includes('view')){actions.splice(actions.indexOf('view'),1,'expediente');}
+        if(active.key==='charges'&&row.state==='active'&&['pending','partial'].includes(row.status)&&Number(row.balance)>0&&admin.allowed('payments','create',profile,row))actions.unshift('abono');
+        return actions;
     }
 
     function isCurrentOrganization(row) {
@@ -266,12 +274,16 @@
     function actionCell(row) {
         const td = element('td');
         const box = element('div', 'row-actions');
-        const labels = { edit: 'Editar', access: 'Acceso', view: operations?.has(active.key) ? 'Consultar' : active.key === 'disciplines' ? 'Ver niveles' : ['teachers','students'].includes(active.key) ? 'Ver perfil' : active.key === 'groups' ? 'Ver grupo' : 'Ver permisos', enrollments: 'Inscripciones', attendance:'Asistencia', participants:'Participantes', read:'Marcar leída', deactivate: active.key==='payments'?'Anular': ['charges','events','class_sessions','notifications'].includes(active.key)?'Cancelar':'Desactivar', activate: 'Reactivar' };
+        const labels = { expediente:'Expediente', abono:'Registrar abono', edit: 'Editar', access: 'Acceso', view: operations?.has(active.key) ? 'Consultar' : active.key === 'disciplines' ? 'Ver niveles' : ['teachers','students'].includes(active.key) ? 'Ver perfil' : active.key === 'groups' ? 'Ver grupo' : 'Ver permisos', enrollments: 'Inscripciones', attendance:'Asistencia', participants:'Participantes', read:'Marcar leída', deactivate: active.key==='payments'?'Anular': ['charges','events','class_sessions','notifications'].includes(active.key)?'Cancelar':'Desactivar', activate: 'Reactivar' };
         for (const action of actionsFor(row)) {
             const button = element('button', 'row-button' + (action === 'deactivate' ? ' danger' : ''), labels[action]);
             button.type = 'button';
             button.setAttribute('aria-label', labels[action] + ' ' + (active.key === 'users' ? nameOf(row) : ['teachers','students'].includes(active.key) && row.user ? nameOf(row.user) : row.name || row.title || row.concept || row.group_name || row.receipt_number || row.user_id || row.id));
-            button.addEventListener('click', () => manager.open(active.key, action, row));
+            button.addEventListener('click', () => {
+                if(action==='expediente')window.location.hash='expediente/'+row.id;
+                else if(action==='abono')openContext('payments','create',{charge_id:row.id,organization_id:profile.organization.id});
+                else manager.open(active.key,action,row);
+            });
             box.append(button);
         }
         if (isCurrentOrganization(row)) {
@@ -328,6 +340,7 @@
 
     async function showRecords(module, token) {
         active = module;
+        restoreFilters(module);
         $('panel-loading').hidden = true;
         $('overview-view').hidden = true;
         $('records-view').hidden = false;
@@ -418,6 +431,7 @@
         if (manager.isOpen()) manager.close();
         const token = ++sequence;
         loaded = false;
+        rememberFilters();
         closeMenu();
         resetRecords();
         setError();
@@ -443,14 +457,23 @@
             profile = next;
             organizations = list.filter(org => typeof org?.id === 'string');
             available = modules.filter(item => canRead(item));
-            const requested = window.location.hash.slice(1) || 'inicio';
-            const module = available.find(item => item.key === requested);
-            const key = module?.key || 'inicio';
-            if (requested !== key) window.history.replaceState(null, '', '#inicio');
-            renderHeader();
-            renderNav(key);
-            if (module) await showRecords(module, token);
-            else renderOverview();
+            const requested=window.location.hash.slice(1)||'inicio';
+            const module=available.find(item=>item.key===requested);
+            const dossierMatch=/^expediente\/([A-Za-z0-9_-]{1,150})$/.exec(requested);
+            const dossier=dossierMatch&&available.some(item=>item.key==='students');
+            const metrics=requested==='metrics'&&canMetrics();
+            const key=module?.key||(dossier?'students':metrics?'metrics':'inicio');
+            if(!module&&!dossier&&!metrics&&requested!=='inicio')window.history.replaceState(null,'','#inicio');
+            renderHeader();renderNav(key);updateBell(token);
+            if(module)await showRecords(module,token);
+            else{
+                $('panel-loading').hidden=true;$('records-view').hidden=true;
+                const id=dossier?'student-view':metrics?'metrics-view':'overview-view';$(id).hidden=false;
+                const live=()=>token===sequence&&!closing;
+                if(dossier)await workspace.student($(id),profile,live,dossierMatch[1],openContext);
+                else if(metrics)await workspace.metrics($(id),profile,live);
+                else await workspace.calendar($(id),profile,live,openContext);
+            }
         } catch (error) {
             if (token !== sequence) return;
             if (error.status === 401) { window.location.replace('/access.html'); return; }
@@ -494,6 +517,7 @@
         if (closing || manager.isBusy()) return;
         if (manager.isOpen()) manager.close();
         closing = true;
+        savedFilters.clear();workspace.clear();
         ++sequence;
         resetRecords();
         $('panel-logout').disabled = true;
@@ -524,7 +548,7 @@
     window.addEventListener('hashchange', load);
     window.addEventListener('pageshow', event => { if (event.persisted) load(); });
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && !manager.isOpen()) load();
+        if (document.visibilityState === 'visible' && !manager.isOpen() && !$('activity-dialog').open) load();
     });
     load();
 })();
