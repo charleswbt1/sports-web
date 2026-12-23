@@ -19,6 +19,11 @@
         if(resource==='my_notifications')return action==='view'||(action==='read'&&row?.is_read!==true);
         const config=configs[resource],org=profile.organization;
         if(row?.organization_id&&row.organization_id!==org.id)return false;
+        if(resource==='charges'){
+            if(action==='view')return org.is_student===true||permission('charges','read',profile);
+            if(profile.user.is_super_admin!==true&&org.is_admin!==true)return false;
+        }
+        if(resource==='payments'&&profile.user.is_super_admin!==true&&org.is_admin!==true)return false;
         if(!config.center&&org.all_sports_centers!==true)return false;
         if(config.center&&row&&org.all_sports_centers!==true&&!(org.sports_center_ids||[]).includes(row.sports_center_id))return false;
         if(action==='create')return permission(resource,'create',profile);
@@ -40,12 +45,12 @@
     const labelStatus=value=>statuses[value]||value||'—';
     const money=(amount,currency)=>amount==null?'—':new Intl.NumberFormat('es-MX',{style:'currency',currency:currency||'MXN'}).format(amount);
     const labels={
-        class_sessions:{group_name:'Grupo',date:'Fecha',start_time:'Inicio',end_time:'Fin',topic:'Tema',location:'Lugar',description:'Descripción',observations:'Observaciones',status:'Estado'},
-        evaluations:{student_name:'Alumno',teacher_name:'Profesor',title:'Título',date:'Fecha',description:'Descripción',type:'Tipo',criteria:'Criterios',score:'Puntuación',maximum_score:'Máxima',result:'Resultado',recommendations:'Recomendaciones',observations:'Observaciones',status:'Estado'},
+        class_sessions:{group_name:'Grupo',date:'Fecha',start_time:'Inicio',end_time:'Fin',topic:'Tema',location:'Lugar',observations:'Observaciones',status:'Estado'},
+        evaluations:{student_name:'Alumno',teacher_name:'Profesor',title:'Título',date:'Fecha',type:'Tipo',criteria:'Criterios',score:'Puntuación',maximum_score:'Máxima',result:'Resultado',recommendations:'Recomendaciones',observations:'Observaciones',status:'Estado'},
         payment_plans:{name:'Plan',code:'Código',amount:'Importe',frequency:'Frecuencia',billing_day:'Día de cobro',enrollment_fee:'Cuota de inscripción',currency:'Moneda',state:'Estado'},
-        charges:{user_name:'Alumno',concept:'Concepto',type:'Tipo',period:'Periodo',issue_date:'Emisión',due_date:'Vencimiento',total:'Total',paid_amount:'Pagado',balance:'Saldo',description:'Descripción',observations:'Observaciones',status:'Estado'},
+        charges:{user_name:'Alumno',concept:'Concepto',type:'Tipo',period:'Periodo',issue_date:'Emisión',due_date:'Vencimiento',total:'Total',paid_amount:'Pagado',balance:'Saldo',observations:'Observaciones',status:'Estado'},
         payments:{user_name:'Alumno',receipt_number:'Folio',amount:'Importe',payment_date:'Fecha de pago',method:'Método',reference:'Referencia',observations:'Observaciones',status:'Estado'},
-        events:{name:'Evento',center_name:'Centro',description:'Descripción',type:'Tipo',location:'Lugar',start_date:'Inicio',end_date:'Fin',registration_start_date:'Inicio del registro',registration_end_date:'Fin del registro',capacity:'Cupo',categories:'Categorías',requirements:'Requisitos',registration_fee:'Cuota',status:'Estado',observations:'Observaciones'},
+        events:{name:'Evento',center_name:'Centro',type:'Tipo',location:'Lugar',start_date:'Inicio',end_date:'Fin',capacity:'Cupo',requirements:'Requisitos',registration_fee:'Cuota',status:'Estado',observations:'Observaciones'},
         notifications:{user_name:'Destinatario',title:'Título',message:'Mensaje',type:'Tipo',priority:'Prioridad',expiration_date:'Vencimiento',sent_date:'Enviada',is_read:'Leída',status:'Estado'},
         my_notifications:{title:'Título',message:'Mensaje',type:'Tipo',priority:'Prioridad',sent_date:'Enviada',is_read:'Leída'}
     };
@@ -182,7 +187,7 @@
         if(action==='participants'){
             const editable=allowed(resource,'edit',profile,row),history=element('div','dialog-field full');
             const details=new Map((row.participant_details||[]).map(item=>[item.id,item.name]));
-            const categories=new Map((row.categories||[]).map(item=>[item.id,item.name]));
+            
             const people=row.participants||[];
             history.append(element('h3','dialog-group-title','Participantes'),element('p','form-hint',people.filter(p=>p.state==='active').length+' / '+row.capacity+' lugares ocupados'));
             for(const item of [...people].reverse()){
@@ -194,21 +199,20 @@
                     button.addEventListener('click',()=>runAction('participants','DELETE',{participant_id:item.id},'¿Dar de baja a este participante?'));
                     actions.append(button);
                 }
-                heading.append(actions);card.append(heading,element('p','form-hint',(categories.get(item.category_id)||'Sin categoría')+' · '+item.registration_date));history.append(card);
+                heading.append(actions);card.append(heading,element('p','form-hint',item.registration_date));history.append(card);
             }
             if(!people.length)history.append(element('p','form-hint','No hay participantes registrados.'));
             fields.append(history);
-            const canSave=editable&&row.allow_registration===true&&safeOptions(options.students).length>0;
+            const canSave=editable&&row.state==='active'&&row.status!=='cancelled'&&safeOptions(options.students).length>0;
             if(!canSave)return {canSave:false,read:()=>({})};
             const f=formBuilder(fields,element);
             f.select('student_id','Alumno',options.students,{required:true,wide:true});
-            f.select('category_id','Categoría',row.categories||[],{required:(row.categories||[]).length>0});
             return {canSave:true,read:()=>f.read()};
         }
         const creating=action==='create',f=formBuilder(fields,element,row||{});
         const topicFields=()=>{
             f.text('topic','Tema');f.text('location','Lugar',{maxLength:500});
-            f.textarea('description','Descripción');f.textarea('observations','Observaciones');
+            f.textarea('observations','Observaciones');
         };
         if(resource==='class_sessions'){
             if(creating){
@@ -259,7 +263,7 @@
             f.field('criteria','Criterios (uno por línea)',{type:'list',wide:true,maxLength:12030});
             f.enumeration('result','Resultado',[['pending','Pendiente'],['passed','Aprobada'],['failed','No aprobada']],'pending');
             f.enumeration('status','Estado',[['draft','Borrador'],['completed','Finalizada']],'draft');
-            f.textarea('description','Descripción');f.textarea('recommendations','Recomendaciones');f.textarea('observations','Observaciones');
+            f.textarea('recommendations','Recomendaciones');f.textarea('observations','Observaciones');
             fields.append(element('p','form-hint full','El nivel propuesto se registra como resultado; no modifica automáticamente la inscripción.'));
         }else if(resource==='payment_plans'){
             f.text('name','Nombre',{required:true,wide:true});if(creating)f.text('code','Código',{required:true,maxLength:40,hint:'Ejemplo: MENSUALIDAD_01. Empieza con una letra.'});
@@ -281,7 +285,7 @@
             const concept=f.text('concept','Concepto',{required:true,wide:true});
             const amount=f.number('amount','Importe',{required:true,min:0.01,max:10000000});
             const hint=element('small','form-hint full','El importe del plan se determina en el servidor.');
-            fields.append(hint);f.textarea('description','Descripción');f.textarea('observations','Observaciones');
+            fields.append(hint);f.textarea('observations','Observaciones');
             function toggle(control,visible){control.wrap.hidden=!visible;control.input.disabled=!visible;}
             function updatePlans(){
                 const person=(options.students||[]).find(item=>item.id===student.input.value);
@@ -326,17 +330,15 @@
             if(creating)f.select('sports_center_id','Centro',options.centers,{required:true});
             f.enumeration('type','Tipo',[['competition','Competencia'],['seminar','Seminario'],['exhibition','Exhibición'],['exam','Examen'],['other','Otro']],'competition');
             f.date('start_date','Inicio',{required:true});f.date('end_date','Fin',{required:true});
-            f.date('registration_start_date','Inicio de registro');f.date('registration_end_date','Fin de registro');
             f.number('capacity','Cupo',{required:true,step:1,min:1,max:200});
             f.number('registration_fee','Cuota informativa',{required:true,default:0,max:10000000});
             f.text('location','Lugar',{maxLength:500});f.text('image','URL de imagen',{maxLength:500,wide:true});
-            f.boolean('allow_registration','Permitir registro',true);f.boolean('is_public','Preparar publicación');
-            f.textarea('description','Descripción');f.field('requirements','Requisitos (uno por línea)',{type:'list',wide:true,maxLength:12030});
-            if(creating)f.field('categories','Categorías (una por línea)',{type:'list',wide:true,maxLength:6050});
+            f.boolean('is_public','Preparar publicación');
+            f.field('requirements','Requisitos (uno por línea)',{type:'list',wide:true,maxLength:12030});
             f.multi('discipline_ids','Disciplinas',options.disciplines,row?.discipline_ids||[]);
             f.multi('teacher_ids','Profesores',options.teachers,row?.teacher_ids||[]);
             f.textarea('observations','Observaciones');
-            fields.append(element('p','form-hint full','Participantes internos; la cuota no genera cargos por sí sola. Las categorías no cambian después del alta.'));
+            fields.append(element('p','form-hint full','Participantes internos; la cuota no genera cargos por sí sola.'));
         }else if(resource==='notifications'){
             f.select('user_id','Destinatario',options.users,{required:true,wide:true});
             f.text('title','Título',{required:true,wide:true});f.textarea('message','Mensaje',{required:true});

@@ -63,3 +63,5 @@ button:disabled, fieldset:disabled { cursor: wait; opacity: .65; }
   .access-nav .button { padding: 8px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-spinner { animation: none; } }
+
+.auth-alert.auth-success { background:#14382e; border-color:#348368; color:#c1f5dc; }

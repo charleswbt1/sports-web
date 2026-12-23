@@ -344,3 +344,26 @@ tbody tr:hover { background:#162641; }
   .student-summary > button { margin-left:0; }
 }
 @media(max-width:360px){.metrics-grid{grid-template-columns:1fr}.calendar-monthbar{flex-wrap:wrap}.bell-button{min-width:38px}.calendar-controls{gap:4px}}
+.calendar-mobile-day{display:none}
+.contact-editor{padding:12px;display:grid;gap:12px}
+.contact-editor .guardian-grid{margin-bottom:10px}
+@media(max-width:700px){
+  .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+  .calendar-grid .calendar-day{min-height:0;min-width:0;padding:0;aspect-ratio:1;border-radius:5px;overflow:hidden}
+  .calendar-grid .calendar-weekday{font-size:10px;padding:4px 0;text-align:center}
+  .calendar-grid .calendar-day .day-number,.calendar-grid .calendar-item,.calendar-grid .calendar-more,.calendar-grid .calendar-extra{display:none}
+  .calendar-mobile-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:34px;width:100%;height:100%;border:0;background:transparent;color:var(--text);font-weight:650;cursor:pointer;font-size:13px}
+  .calendar-mobile-day[aria-pressed="true"]{background:#215dae;color:white}
+  .calendar-dots{display:flex;gap:3px;min-height:5px}
+  .calendar-dots i{width:5px;height:5px;border-radius:50%;display:block}
+  .class-dot{background:#6ba5ff}.event-dot{background:#fa6979}
+  .calendar-agenda{margin-top:14px}
+}
+.advanced-filters{padding:14px 20px;margin-bottom:0;border-bottom:1px solid #2d405c}
+.advanced-filters label{min-width:0;flex:1 1 145px}
+.advanced-filters input[type=month]{background:#0b1425;border:1px solid #3b506d;border-radius:7px;color:var(--text);padding:9px;min-width:0;min-height:42px;color-scheme:dark}
+.batch-result{margin-top:18px}
+.batch-total{font-size:32px;font-weight:800;color:#91c1ff;margin:8px 0}
+.batch-list{display:grid;gap:5px;margin:15px 0;padding:12px 26px;background:#0b1628;max-height:250px;overflow:auto;border-radius:8px}
+#group-charge-view form h2{margin-bottom:17px}
+.calendar-mobile-day:focus-visible{outline:2px solid #90baff;outline-offset:-2px}

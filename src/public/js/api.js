@@ -80,8 +80,9 @@
             return resources[resource] + '?' + new URLSearchParams({ id });
         }
 
-        function listRecords(resource) {
-            return request(pathFor(resource) + '?limit=100');
+        function listRecords(resource, filters={}) {
+            const query=new URLSearchParams({limit:'100',...Object.fromEntries(Object.entries(filters).filter(([,v])=>v!==''&&v!==undefined&&v!==null))});
+            return request(pathFor(resource) + '?' + query);
         }
         async function getRecord(resource,id) {
             const rows=await request(pathFor(resource,id));
@@ -149,6 +150,10 @@
 
         return {
             listRecords, getRecord,
+            recordFilters: resource=>request(pathFor(resource)+'/filters'),
+            chargeHistory:id=>request(pathFor('charges')+'/history?'+new URLSearchParams({id})),
+            previewGroup:data=>request('/api/charges/group-preview','POST',data),
+            createGroupCharges:data=>request('/api/charges/group','POST',data),
             calendar: month=>dashboard('calendar',{month}),
             metrics: params=>dashboard('metrics',params),
             studentHistory: id=>dashboard('student',{id}),
@@ -166,6 +171,8 @@
             withdrawEnrollment: (studentId, enrollmentId) => request(enrollmentPath(studentId, enrollmentId), 'DELETE'),
             login: (email, password) => request('/api/auth/login', 'POST', { email, password }),
             me: () => request('/api/auth/me'),
+            updateProfile: data => request('/api/profile', 'PATCH', data),
+            changePassword: (current_password, new_password) => request('/api/auth/password', 'PATCH', { current_password, new_password }),
             organizations: () => request('/api/auth/organizations'),
             selectOrganization: organization_id => request('/api/auth/select-organization', 'POST', { organization_id }),
             logout: () => request('/api/auth/logout', 'POST'),

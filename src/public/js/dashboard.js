@@ -5,7 +5,8 @@
     const admin = window.NovaAdmin;
     const operations = window.NovaOperations;
     const workspace=window.NovaWorkspace;
-    const savedFilters=new Map();
+    const personal=window.NovaProfile;
+    const savedFilters=new Map(), advancedFilters=new Map();
     const $ = id => document.getElementById(id);
     const text = (id, value) => { $(id).textContent = value; };
     const element = (tag, className, content) => {
@@ -79,11 +80,7 @@
         { key:'charges',label:'Cobranza',icon:'＄',description:'Genera cargos por inscripción y consulta sus vencimientos y saldos.',full:true,
             columns:[{label:'Alumno',key:'user_name'},{label:'Concepto',key:'concept'},{label:'Vencimiento',key:'due_date'},
                 {label:'Total',value:r=>operations.money(r.total,r.currency)},{label:'Pagado',value:r=>operations.money(r.paid_amount,r.currency)},
-                {label:'Saldo',value:r=>operations.money(r.balance,r.currency)},{label:'Situación',value:r=>r.state==='active'&&Number(r.balance)>0&&r.due_date<new Date().toLocaleDateString('sv-SE')?'Vencido · '+operations.labelStatus(r.status):operations.labelStatus(r.status)},stateColumn]},
-        { key:'payments',label:'Pagos',icon:'＄',description:'Registra y consulta pagos manuales contra cargos pendientes.',full:true,
-            columns:[{label:'Folio',key:'receipt_number'},{label:'Alumno',key:'user_name'},{label:'Importe',value:r=>operations.money(r.amount,r.currency)},
-                {label:'Fecha de pago',key:'payment_date'},{label:'Método',value:r=>({cash:'Efectivo',transfer:'Transferencia',card:'Tarjeta',other:'Otro'})[r.method]||r.method},
-                {label:'Situación',value:r=>operations.labelStatus(r.status)},stateColumn]},
+                {label:'Saldo',value:r=>operations.money(r.balance,r.currency)},{label:'Situación',value:r=>r.state==='active'&&Number(r.balance)>0&&r.due_date<new Date().toLocaleDateString('sv-SE')?'Vencido · '+r.overdue?(r.status==='partial'?'Vencido · parcial':'Vencido'):operations.labelStatus(r.status):r.overdue?(r.status==='partial'?'Vencido · parcial':'Vencido'):operations.labelStatus(r.status)},stateColumn]},
         { key:'events',label:'Eventos',icon:'◇',description:'Organiza competencias, seminarios y demás actividades.',full:true,
             columns:[{label:'Evento',key:'name'},{label:'Centro',key:'center_name'},{label:'Inicio',key:'start_date'},{label:'Fin',key:'end_date'},
                 {label:'Ocupación',value:r=>(r.participants||[]).filter(p=>p.state==='active').length+' / '+r.capacity},{label:'Cuota',value:r=>operations.money(r.registration_fee,r.currency)},stateColumn]},
@@ -109,6 +106,7 @@
     function canRead(module, current = profile) {
         if (!current?.organization?.id) return false;
         if(module.personal)return !!current.user?.id;
+        if(module.key==='charges')return current.organization.is_student===true||current.organization.permissions?.includes('charges.read');
         // Usuarios y organizaciones son globales únicamente para superadmin.
         if (module.global && current.user?.is_super_admin === true) return true;
         const context = current.organization;
@@ -120,7 +118,7 @@
     function filterKey(module=active){return profile&&module?[profile.user.id,profile.organization.id,module.key].join(':'):null;}
     function rememberFilters(){const k=filterKey();if(k)savedFilters.set(k,{search:$('records-search').value,status:$('status-filter').value,month:$('month-filter').value});}
     function restoreFilters(module){const f=savedFilters.get(filterKey(module));if(f){$('records-search').value=f.search;$('status-filter').value=f.status;$('month-filter').value=f.month;}}
-    function hideWorkspace(){for(const id of ['overview-view','metrics-view','student-view'])$(id).hidden=true;workspace.closeActivity();}
+    function hideWorkspace(){$('profile-view').replaceChildren();for(const id of ['overview-view','metrics-view','student-view','profile-view','group-charge-view'])$(id).hidden=true;workspace.closeActivity();}
     function currentOrganization() {
         return organizations.find(org => org.id === profile.organization.id)?.name || profile.organization.id;
     }
@@ -147,6 +145,8 @@
 
     function resetRecords() {
         $('new-record').hidden = true;
+        $('group-charge-button').hidden=true;
+        $('advanced-filters').hidden=true;$('advanced-filters').replaceChildren();
         active = null;
         rows = [];
         membershipNames.clear();
@@ -181,16 +181,15 @@
         const nav = $('panel-nav');
         nav.replaceChildren(makeNav('inicio', 'Inicio', '⌂', key === 'inicio'));
         const sections=[
-            ['Gestión deportiva','◇',['disciplines','teachers','groups']],
-            ['Alumnos','♙',['students']],
+            ['Gestión deportiva','◇',['disciplines','teachers','groups','students']],
             ['Actividades','▦',['class_sessions','evaluations','events']],
-            ['Finanzas','＄',['payment_plans','charges','payments']],
-            ['Administración','◈',['organizations','sports_centers','users','roles','memberships','notifications']]
+            ['Finanzas','＄',['payment_plans','charges']],
+            ['Administración','◈',['organizations','sports_centers','users','roles','memberships','notifications','metrics']]
         ];
         for(const [label,icon,keys] of sections){
-            const items=keys.map(id=>available.find(item=>item.key===id)).filter(Boolean);
+            const items=keys.map(id=>id==='metrics'&&canMetrics()?{key:'metrics',label:'Métricas',icon:'▥'}:available.find(item=>item.key===id)).filter(Boolean);
             if(!items.length)continue;
-            if(items.length===1){nav.append(makeNav(items[0].key,items[0].label,items[0].icon,key===items[0].key));continue;}
+            if(items.length===1&&!['Gestión deportiva','Administración'].includes(label)){nav.append(makeNav(items[0].key,items[0].label,items[0].icon,key===items[0].key));continue;}
             const group=element('details','panel-nav-group');
             const summary=element('summary',items.some(item=>item.key===key)?'nav-current':'');
             summary.append(makeIcon(icon),element('span','',label),element('span','nav-chevron','⌄'));
@@ -199,8 +198,7 @@
             group.append(summary,menu);nav.append(group);
             group.addEventListener('toggle',()=>{if(group.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==group)other.open=false;});
         }
-        if(canMetrics())nav.append(makeNav('metrics','Métricas','▥',key==='metrics'));
-        text('mobile-section', key==='metrics'?'Métricas':key==='inicio'?'Inicio':available.find(item=>item.key===key)?.label||'');
+        text('mobile-section', key==='mi-perfil'?'Mi perfil':key==='metrics'?'Métricas':key==='inicio'?'Inicio':available.find(item=>item.key===key)?.label||'');
         $('panel-nav-wrap').hidden = false;
     }
 
@@ -256,7 +254,8 @@
     }
 
     function actionsFor(row) {
-        const actions=admin.rowActions(active.key,profile,row);
+        const actions=admin.rowActions(active.key,profile,row).filter(a=>!(active.key==='class_sessions'&&a==='view'));
+        if(active.key==='charges')actions.unshift('history');
         if(active.key==='students'&&actions.includes('view')){actions.splice(actions.indexOf('view'),1,'expediente');}
         if(active.key==='charges'&&row.state==='active'&&['pending','partial'].includes(row.status)&&Number(row.balance)>0&&admin.allowed('payments','create',profile,row))actions.unshift('abono');
         return actions;
@@ -274,13 +273,14 @@
     function actionCell(row) {
         const td = element('td');
         const box = element('div', 'row-actions');
-        const labels = { expediente:'Expediente', abono:'Registrar abono', edit: 'Editar', access: 'Acceso', view: operations?.has(active.key) ? 'Consultar' : active.key === 'disciplines' ? 'Ver niveles' : ['teachers','students'].includes(active.key) ? 'Ver perfil' : active.key === 'groups' ? 'Ver grupo' : 'Ver permisos', enrollments: 'Inscripciones', attendance:'Asistencia', participants:'Participantes', read:'Marcar leída', deactivate: active.key==='payments'?'Anular': ['charges','events','class_sessions','notifications'].includes(active.key)?'Cancelar':'Desactivar', activate: 'Reactivar' };
+        const labels = { history:'Historial', expediente:'Expediente', abono:'Registrar abono', edit: 'Editar', access: 'Acceso', view: operations?.has(active.key) ? 'Consultar' : active.key === 'disciplines' ? 'Ver niveles' : ['teachers','students'].includes(active.key) ? 'Ver perfil' : active.key === 'groups' ? 'Ver grupo' : 'Ver permisos', enrollments: 'Inscripciones', attendance:'Asistencia', participants:'Participantes', read:'Marcar leída', deactivate: active.key==='payments'?'Anular': ['charges','events','class_sessions','notifications'].includes(active.key)?'Cancelar':'Desactivar', activate: 'Reactivar' };
         for (const action of actionsFor(row)) {
             const button = element('button', 'row-button' + (action === 'deactivate' ? ' danger' : ''), labels[action]);
             button.type = 'button';
             button.setAttribute('aria-label', labels[action] + ' ' + (active.key === 'users' ? nameOf(row) : ['teachers','students'].includes(active.key) && row.user ? nameOf(row.user) : row.name || row.title || row.concept || row.group_name || row.receipt_number || row.user_id || row.id));
             button.addEventListener('click', () => {
-                if(action==='expediente')window.location.hash='expediente/'+row.id;
+                if(action==='history')window.NovaFinance.history(row,profile,()=>load());
+                else if(action==='expediente')window.location.hash='expediente/'+row.id;
                 else if(action==='abono')openContext('payments','create',{charge_id:row.id,organization_id:profile.organization.id});
                 else manager.open(active.key,action,row);
             });
@@ -326,6 +326,8 @@
                 if (col.key === 'state') {
                     const state = row.state === 'active' ? 'active' : row.state === 'inactive' ? 'inactive' : '';
                     td.append(element('span', 'status-label ' + state, value));
+                } else if(active.key==='class_sessions'&&col.key==='group_name'){
+                    const link=element('button','panel-text-button',value);link.type='button';link.addEventListener('click',()=>openContext('class_sessions','view',row));td.append(link);
                 } else td.textContent = value;
                 tr.append(td);
             }
@@ -336,6 +338,40 @@
         $('records-table').hidden = filtered.length === 0;
         $('records-footer').hidden = false;
         text('records-status', filtered.length ? '' : rows.length ? 'No hay coincidencias con los filtros.' : 'No hay registros disponibles.');
+    }
+
+    function renderAdvanced(module, options, selected) {
+        const root=$('advanced-filters');root.hidden=false;root.replaceChildren();
+        const k=filterKey(module),state={...selected},groups=options.groups||[];
+        const match=(g,ignore)=> (ignore==='sports_center_id'||!state.sports_center_id||g.sports_center_id===state.sports_center_id)&&
+            (ignore==='discipline_id'||!state.discipline_id||g.discipline_id===state.discipline_id)&&
+            (ignore==='teacher_id'||!state.teacher_id||(g.teacher_ids||[]).includes(state.teacher_id));
+        function change(key,value){
+            state[key]=value;
+            if(['sports_center_id','discipline_id','teacher_id'].includes(key)){state.group_id='';state.student_id='';state.payment_plan_id='';}
+            if(key==='group_id'){state.student_id='';state.payment_plan_id='';}
+            advancedFilters.set(k,state);load();
+        }
+        function selector(key,label,values){
+            if(!values.length&&!state[key])return;
+            const wrap=element('label','workspace-select',label),input=element('select');
+            input.setAttribute('aria-label',label);const empty=element('option','','Todos');empty.value='';input.append(empty);
+            for(const row of values){const o=element('option','',row.name);o.value=row.id;input.append(o);}
+            input.value=state[key]||'';input.addEventListener('change',()=>change(key,input.value));wrap.append(input);root.append(wrap);
+        }
+        selector('sports_center_id','Centro deportivo',(options.centers||[]));
+        selector('discipline_id','Disciplina',(options.disciplines||[]).filter(d=>groups.some(g=>g.discipline_id===d.id&&match(g,'discipline_id'))));
+        if(module.key==='class_sessions')selector('teacher_id','Profesor',options.teachers||[]);
+        selector('group_id','Grupo',groups.filter(g=>match(g)));
+        if(module.key==='charges'){
+            const scopedGroups=new Set(groups.filter(g=>match(g)&&(!state.group_id||g.id===state.group_id)).map(g=>g.id));
+            if(profile.organization.permissions?.includes('charges.read')&&(options.students||[]).length>1)selector('student_id','Alumno',(options.students||[]).filter(v=>!state.group_id&&!state.discipline_id&&!state.sports_center_id||(v.group_ids||[]).some(id=>scopedGroups.has(id))));
+            selector('payment_plan_id','Plan de pago',(options.plans||[]).filter(v=>!state.group_id&&!state.discipline_id&&!state.sports_center_id||(v.group_ids||[]).some(id=>scopedGroups.has(id))));
+            const label=element('label','workspace-select','Periodo de mensualidad'),input=element('input');input.type='month';input.value=state.period||'';input.addEventListener('change',()=>change('period',input.value));label.append(input);root.append(label);
+        }
+        const statuses=module.key==='charges'?[['pending','Pendiente'],['partial','Parcial'],['paid','Liquidado'],['overdue','Vencido'],['cancelled','Cancelado']]:[['scheduled','Programada'],['completed','Finalizada'],['cancelled','Cancelada']];
+        selector('status','Situación',statuses.map(([id,name])=>({id,name})));
+        const clear=element('button','panel-text-button','Limpiar filtros');clear.type='button';clear.addEventListener('click',()=>{advancedFilters.delete(k);$('status-filter').value='';$('month-filter').value='';$('records-search').value='';load();});root.append(clear);
     }
 
     async function showRecords(module, token) {
@@ -358,7 +394,9 @@
         const beforeOrg = profile.organization.id;
         const beforeUser = profile.user.id;
         try {
-            const data = await api.listRecords(module.key);
+            const advanced=['class_sessions','charges'].includes(module.key);
+            const f=advanced?(advancedFilters.get(filterKey(module))||{}):{};
+            const [data,filterOptions]=await Promise.all([api.listRecords(module.key,advanced?{...f,month:$('month-filter').value,state:$('status-filter').value}:{}),advanced?api.recordFilters(module.key):Promise.resolve(null)]);
             if (token !== sequence) return;
             let people = [];
             const userModule = modules.find(item => item.key === 'users');
@@ -389,6 +427,7 @@
             renderHeader();
             renderNav(module.key);
             rows = data.filter(row => row && typeof row === 'object');
+            if(filterOptions)renderAdvanced(module,filterOptions,f);
             if (module.key === 'memberships' && canRead(userModule)) {
                 membershipNames = new Map(people.filter(user => typeof user?.id === 'string').map(user => [user.id, nameOf(user) + ' · ' + user.id]));
             }
@@ -405,9 +444,10 @@
             $('table-head').replaceChildren(...headers);
             const canCreate = admin.allowed(module.key, 'create', profile);
             $('new-record').hidden = !canCreate;
+            $('group-charge-button').hidden=!(module.key==='charges'&&canCreate);
             const createLabels = {
                 organizations: '+ Nueva organización', sports_centers: '+ Nuevo centro', users: '+ Nuevo usuario',
-                roles: '+ Nuevo rol', memberships: '+ Nueva membresía', disciplines: '+ Nueva disciplina', teachers: '+ Nuevo profesor', groups: '+ Nuevo grupo', students: '+ Nuevo alumno', class_sessions:'+ Nueva clase', evaluations:'+ Nueva evaluación', payment_plans:'+ Nuevo plan', charges:'+ Nuevo cargo', payments:'+ Registrar pago', events:'+ Nuevo evento', notifications:'+ Enviar notificación'
+                roles: '+ Nuevo rol', memberships: '+ Nueva membresía', disciplines: '+ Nueva disciplina', teachers: '+ Nuevo profesor', groups: '+ Nuevo grupo', students: '+ Nuevo alumno', class_sessions:'+ Nueva clase', evaluations:'+ Nueva evaluación', payment_plans:'+ Nuevo plan', charges:'+ Cargo individual', payments:'+ Registrar pago', events:'+ Nuevo evento', notifications:'+ Enviar notificación'
             };
             $('new-record').textContent = createLabels[module.key] || '+ Nuevo registro';
             renderRows();
@@ -462,15 +502,25 @@
             const dossierMatch=/^expediente\/([A-Za-z0-9_-]{1,150})$/.exec(requested);
             const dossier=dossierMatch&&available.some(item=>item.key==='students');
             const metrics=requested==='metrics'&&canMetrics();
-            const key=module?.key||(dossier?'students':metrics?'metrics':'inicio');
-            if(!module&&!dossier&&!metrics&&requested!=='inicio')window.history.replaceState(null,'','#inicio');
-            renderHeader();renderNav(key);updateBell(token);
+            const mine=requested==='mi-perfil';
+            const batch=requested==='cobranza-grupo'&&admin.allowed('charges','create',profile)&&canRead(modules.find(m=>m.key==='charges'));
+            const key=module?.key||(batch?'charges':mine?'mi-perfil':dossier?'students':metrics?'metrics':'inicio');
+            if(!module&&!dossier&&!metrics&&!mine&&!batch&&requested!=='inicio')window.history.replaceState(null,'','#inicio');
+            renderHeader();renderNav(key);
+            if(mine)$('profile-link').setAttribute('aria-current','page');else $('profile-link').removeAttribute('aria-current');
+            updateBell(token);
             if(module)await showRecords(module,token);
             else{
                 $('panel-loading').hidden=true;$('records-view').hidden=true;
-                const id=dossier?'student-view':metrics?'metrics-view':'overview-view';$(id).hidden=false;
+                const id=batch?'group-charge-view':mine?'profile-view':dossier?'student-view':metrics?'metrics-view':'overview-view';$(id).hidden=false;
                 const live=()=>token===sequence&&!closing;
-                if(dossier)await workspace.student($(id),profile,live,dossierMatch[1],openContext);
+                if(batch)await window.NovaFinance.batch($(id),profile,live);
+                else if(mine)personal.render($(id),profile,currentOrganization(),live,updated=>{
+                    if(!live())return;
+                    profile={...profile,user:{...profile.user,...updated}};
+                    renderHeader();
+                });
+                else if(dossier)await workspace.student($(id),profile,live,dossierMatch[1],openContext);
                 else if(metrics)await workspace.metrics($(id),profile,live);
                 else await workspace.calendar($(id),profile,live,openContext);
             }
@@ -495,6 +545,7 @@
         }
     });
 
+    $('group-charge-button').addEventListener('click',()=>{location.hash='cobranza-grupo';});
     $('new-record').addEventListener('click', () => {
         if (loaded && active) manager.open(active.key, 'create');
     });
@@ -511,13 +562,13 @@
     $('retry-panel').addEventListener('click', load);
     $('refresh-records').addEventListener('click', load);
     $('records-search').addEventListener('input', renderRows);
-    $('status-filter').addEventListener('change', renderRows);
-    $('month-filter').addEventListener('change',renderRows);
+    $('status-filter').addEventListener('change',()=>['class_sessions','charges'].includes(active?.key)?load():renderRows());
+    $('month-filter').addEventListener('change',()=>['class_sessions','charges'].includes(active?.key)?load():renderRows());
     $('panel-logout').addEventListener('click', async () => {
         if (closing || manager.isBusy()) return;
         if (manager.isOpen()) manager.close();
         closing = true;
-        savedFilters.clear();workspace.clear();
+        savedFilters.clear();advancedFilters.clear();workspace.clear();
         ++sequence;
         resetRecords();
         $('panel-logout').disabled = true;
@@ -548,7 +599,7 @@
     window.addEventListener('hashchange', load);
     window.addEventListener('pageshow', event => { if (event.persisted) load(); });
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && !manager.isOpen() && !$('activity-dialog').open) load();
+        if (document.visibilityState === 'visible' && $('profile-view').hidden && $('group-charge-view').hidden && !manager.isOpen() && !$('activity-dialog').open) load();
     });
     load();
 })();

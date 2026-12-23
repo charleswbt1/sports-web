@@ -92,6 +92,8 @@
             const visible=data.items.filter(i=>match(i,s,data.groups));
             const [y,m]=s.month.split('-').map(Number),first=new Date(Date.UTC(y,m-1,1)),days=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=(first.getUTCDay()+6)%7;
             const grid=el('div','calendar-grid'),agenda=el('div','calendar-agenda');
+            if(!s.selectedDay||!s.selectedDay.startsWith(s.month))s.selectedDay=data.today.startsWith(s.month)?data.today:s.month+'-01';
+            const mobileDays=[];
             for(const label of ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'])grid.append(el('div','calendar-weekday',label));
             for(let i=0;i<offset;i++)grid.append(el('div','calendar-day outside'));
             let total=0;
@@ -100,16 +102,20 @@
                 total+=list.length;
                 const cell=el('div','calendar-day'+(date===data.today?' current-day':'')),number=el('span','day-number',num);
                 cell.append(number);
+                const mobile=button(String(num),()=>{s.selectedDay=date;draw(data);},'calendar-mobile-day');
+                mobile.setAttribute('aria-label',dayLabel(date)+' · '+list.length+' actividades');mobile.setAttribute('aria-pressed',String(date===s.selectedDay));
+                const dots=el('span','calendar-dots');
+                if(list.some(i=>i.kind==='class'))dots.append(el('i','class-dot'));if(list.some(i=>i.kind==='event'))dots.append(el('i','event-dot'));
+                mobile.append(dots);cell.append(mobile);
                 for(const item of list.slice(0,3)){const b=button(itemLabel(item),()=>showActivity(item,data,profile,open),'calendar-item '+item.kind+(item.status==='cancelled'?' cancelled':''));b.title=itemLabel(item);cell.append(b);}
                 if(list.length>3){
                     const more=button('+'+(list.length-3)+' más',()=>{extra.hidden=!extra.hidden;more.textContent=extra.hidden?'+'+(list.length-3)+' más':'Mostrar menos';},'calendar-more');
                     const extra=el('div','calendar-extra');extra.hidden=true;for(const item of list.slice(3))extra.append(button(itemLabel(item),()=>showActivity(item,data,profile,open),'calendar-item '+item.kind+(item.status==='cancelled'?' cancelled':'')));cell.append(more,extra);
                 }
                 grid.append(cell);
-                if(list.length){const section=el('section','agenda-day');section.append(el('h3','',dayLabel(date)));for(const item of list)section.append(button(itemLabel(item),()=>showActivity(item,data,profile,open),'calendar-item '+item.kind+(item.status==='cancelled'?' cancelled':'')));agenda.append(section);}
+                if(date===s.selectedDay){const section=el('section','agenda-day');section.append(el('h3','',dayLabel(date)));if(!list.length)section.append(el('p','form-hint','No hay actividades en este día.'));for(const item of list)section.append(button(itemLabel(item),()=>showActivity(item,data,profile,open),'calendar-item '+item.kind+(item.status==='cancelled'?' cancelled':'')));agenda.append(section);}
             }
             while((grid.children.length-7)%7)grid.append(el('div','calendar-day outside'));
-            if(!total)agenda.append(el('p','panel-empty','No hay actividades para este mes y filtros.'));
             card.append(grid,agenda);
             if(!total)card.append(el('p','calendar-empty','No hay actividades para este mes y filtros.'));
             root.replaceChildren(title,card);

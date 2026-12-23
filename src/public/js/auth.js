@@ -5,12 +5,15 @@
     const $ = id => document.getElementById(id);
     const views = ['loading', 'login', 'organizations'];
     const chooseOnLoad = new URLSearchParams(window.location.search).get('choose') === '1';
+    let passwordChanged = new URLSearchParams(window.location.search).get('passwordChanged') === '1';
     let profile = null;
     let organizations = [];
     let busy = false;
     let current = 'loading';
 
-    function message(text = '') {
+    function message(text = '', success = false) {
+        $('status-message').classList.toggle('auth-success', success);
+        $('status-message').setAttribute('role', success ? 'status' : 'alert');
         $('status-message').textContent = text;
         $('status-message').hidden = !text;
     }
@@ -105,7 +108,11 @@
             nextOrganizations = await api.organizations();
         } catch (error) {
             if (error.status === 401) {
-                clearSession(expectCookie ? 'La sesión no se pudo conservar. Revisa que ambos proyectos usen localhost o dominios del mismo sitio.' : '');
+                clearSession(expectCookie ? 'La sesión no se pudo conservar. Revisa que ambos proyectos usen localhost o dominios del mismo sitio.' : passwordChanged ? 'Contraseña actualizada. Inicia sesión con tu nueva contraseña.' : '');
+                if(passwordChanged){
+                    if(!expectCookie)message('Contraseña actualizada. Inicia sesión con tu nueva contraseña.', true);
+                    passwordChanged=false; window.history.replaceState(null,'','/access.html');
+                }
                 return;
             }
             // Nunca mostrar permisos/contexto antiguos tras un cambio de organización fallido.

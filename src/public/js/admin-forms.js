@@ -106,12 +106,6 @@
             { key: 'enrollment_number', label: 'Matrícula interna', max: 60, uppercase: true },
             { key: 'registration_date', label: 'Fecha de registro', type: 'date', immutable: true, hint: 'Si la dejas en blanco, se usará la fecha actual de la organización.' },
             { key: 'observations', label: 'Observaciones internas', type: 'textarea', max: 4000, wide: true },
-            { key: 'medical_information', label: 'Información médica relevante (opcional)', type: 'textarea', max: 4000, wide: true,
-                hint: 'Registra únicamente los datos necesarios para la seguridad del alumno. Consulta restringida al personal autorizado.' },
-            { heading: 'Contacto de emergencia (opcional)' },
-            { key: 'emergency_contact.name', label: 'Nombre', max: 200 },
-            { key: 'emergency_contact.phone', label: 'Teléfono', type: 'tel', max: 60 },
-            { key: 'emergency_contact.relationship', label: 'Parentesco o relación', max: 120, wide: true }
         ] },
         groups: { noun: 'grupo', fields: [
             { key: 'name', label: 'Nombre del grupo', required: true, max: 120, wide: true },
@@ -119,10 +113,6 @@
             { key: 'capacity', label: 'Cupo máximo', required: true, type: 'number', min: 1, upper: 10000, integer: true },
             { key: 'minimum_age', label: 'Edad mínima (años)', type: 'number', min: 0, upper: 120, integer: true },
             { key: 'maximum_age', label: 'Edad máxima (años)', type: 'number', min: 0, upper: 120, integer: true },
-            { key: 'start_date', label: 'Fecha de inicio (opcional)', type: 'date' },
-            { key: 'end_date', label: 'Fecha de fin (opcional)', type: 'date' },
-            { key: 'description', label: 'Descripción', type: 'textarea', max: 4000, wide: true },
-            { key: 'allow_enrollment', label: 'Inscripciones', type: 'select', options: [['true','Permitidas'],['false','Suspendidas']], boolean: true, default: 'true', fallback: 'true' },
             { key: 'is_public', label: 'Publicación', type: 'select', options: [['false','Privado'],['true','Preparado para publicación']], boolean: true, default: 'false', fallback: 'false' }
         ] },
         teachers: { noun: 'profesor', fields: [
@@ -132,10 +122,6 @@
             { key: 'biography', label: 'Biografía', type: 'textarea', max: 4000, wide: true },
             { key: 'certifications', label: 'Certificaciones', type: 'textarea', list: true, max: 12030, wide: true, hint: 'Una certificación por línea, máximo 30.' },
             { key: 'observations', label: 'Observaciones internas', type: 'textarea', max: 4000, wide: true },
-            { heading: 'Contacto de emergencia (opcional)' },
-            { key: 'emergency_contact.name', label: 'Nombre del contacto', max: 200 },
-            { key: 'emergency_contact.phone', label: 'Teléfono del contacto', type: 'tel', max: 60 },
-            { key: 'emergency_contact.relationship', label: 'Parentesco o relación', max: 120, wide: true }
         ] },
         disciplines: {
             noun: 'disciplina', fields: [
@@ -215,8 +201,9 @@
         }
         if (resource === 'roles' || resource === 'memberships') {
             if (org.all_sports_centers !== true || (row?.organization_id && row.organization_id !== org.id)) return false;
-            if (resource === 'roles' && action === 'view') return permission('roles.read') && (!isSuper || row?.code === 'ADMIN');
-            if (!isSuper || (resource === 'roles' && row?.code === 'ADMIN')) return false;
+            if (resource === 'roles' && action === 'view') return permission('roles.read') && !isSuper;
+            if (!isSuper) return false;
+            if(resource==='roles'&&row?.code==='ADMIN')return action==='edit';
             if (action === 'create' || action === 'edit') return true;
             if (action === 'deactivate') return row?.state === 'active';
             if (action === 'activate') return row?.state === 'inactive';
@@ -246,6 +233,7 @@
         let teacherEditor = null;
         let groupEditor = null;
         let studentEditor = null;
+        let contactsEditor = null;
         let enrollmentEditor = null;
         let operationEditor = null;
 
@@ -291,6 +279,7 @@
             teacherEditor = null;
             groupEditor = null;
             studentEditor = null;
+            contactsEditor = null;
             enrollmentEditor = null;
             operationEditor = null;
             unresolved = false;
@@ -607,6 +596,15 @@
             membership = { userInput, roleList, centerList, all };
         }
 
+        function renderContactSummary(user) {
+            if(!user?.emergency_contacts?.length)return;
+            const box=element('details','profile-address');
+            box.append(element('summary','','Contactos de emergencia y tutores'));
+            const list=element('div','contact-editor');
+            for(const item of user.emergency_contacts)list.append(element('p','operation-value',[item.name,item.relationship,item.phone,item.is_guardian?'Tutor':null].filter(Boolean).join(' · ')));
+            box.append(list);fields.append(box);
+        }
+
         function renderTeacher(row, options, creating) {
             const userWrap = element('div', 'dialog-field full');
             const label = element('label', '', 'Usuario' + (creating ? ' *' : ''));
@@ -643,6 +641,7 @@
                 item => (item.name || item.id) + (item.code ? ' · ' + item.code : '') + (item.state === 'inactive' ? ' (inactiva)' : ''),
                 current.action === 'view' ? 'Disciplinas vinculadas al profesor.' : 'Selecciona hasta 20 disciplinas. Si cambias la selección, conserva únicamente disciplinas activas.');
             for (const field of config.teachers.fields) renderField(field, row, creating);
+            renderContactSummary(row?.user);
             if (current.action !== 'view') fields.append(element('p', 'form-hint full', 'Opciones de hasta 100 registros por consulta. El perfil deportivo no concede acceso ni cambia los roles del usuario.'));
             teacherEditor = { userInput, specialtiesList };
         }
@@ -675,76 +674,9 @@
             }
             fields.append(wrap);
             for (const field of config.students.fields) renderField(field, row, creating);
-            fields.append(element('h3', 'dialog-group-title', 'Madres, padres o tutores'));
-            const block = element('div', 'dialog-field full level-editor');
-            const toolbar = element('div', 'level-toolbar');
-            const count = element('p', 'permission-count');
-            count.setAttribute('role', 'status');
-            const add = element('button', 'panel-button', '+ Agregar tutor');
-            add.type = 'button';
-            add.hidden = readonly;
-            toolbar.append(count, add);
-            const list = element('div', 'level-list'), entries = [];
-            function redraw() {
-                list.replaceChildren(...entries.map((entry, i) => {
-                    entry.title.textContent = 'Tutor ' + (i + 1);
-                    entry.remove.setAttribute('aria-label', 'Quitar tutor ' + (i + 1));
-                    return entry.card;
-                }));
-                if (!entries.length) list.append(element('p', 'form-hint', 'No hay tutores registrados.'));
-                count.textContent = entries.length + ' de 5 tutores';
-                add.disabled = entries.length >= 5;
-            }
-            function appendGuardian(value = {}) {
-                if (entries.length >= 5) return;
-                const card = element('article', 'level-card');
-                const heading = element('div', 'level-heading');
-                const title = element('strong');
-                const remove = element('button', 'row-button danger', 'Quitar');
-                remove.type = 'button';
-                remove.hidden = readonly;
-                heading.append(title, remove);
-                const grid = element('div', 'guardian-grid');
-                function field(labelText, key, type, max, required) {
-                    const item = element('div', 'dialog-field');
-                    const label = element('label', '', labelText + (required ? ' *' : ''));
-                    const input = element('input');
-                    input.type = type; input.maxLength = max;
-                    input.required = required && !readonly;
-                    input.value = value[key] ?? '';
-                    label.append(input); item.append(label); grid.append(item);
-                    return input;
-                }
-                const name = field('Nombre', 'name', 'text', 200, true);
-                const relationship = field('Parentesco', 'relationship', 'text', 120, true);
-                const phone = field('Teléfono', 'phone', 'tel', 60, true);
-                const email = field('Correo', 'email', 'email', 254, false);
-                const entry = { card, title, remove, name, relationship, phone, email };
-                remove.addEventListener('click', () => {
-                    const i = entries.indexOf(entry);
-                    if (i >= 0) entries.splice(i, 1);
-                    redraw();
-                });
-                card.append(heading, grid);
-                entries.push(entry);
-                redraw();
-            }
-            const initial = Array.isArray(row?.guardians) ? row.guardians : [];
-            for (const value of initial) appendGuardian(value);
-            redraw();
-            add.addEventListener('click', () => appendGuardian());
-            block.append(element('small', '', 'Para inscribir a menores normalmente se requiere al menos un tutor.'), toolbar, list);
-            fields.append(block);
-            function read() {
-                return entries.map(entry => {
-                    const result = { name: entry.name.value.trim(), relationship: entry.relationship.value.trim(), phone: entry.phone.value.trim(), email: entry.email.value.trim().toLowerCase() || null };
-                    if (!result.name || !result.relationship || !result.phone) throw new Error('Completa nombre, parentesco y teléfono de cada tutor.');
-                    return result;
-                });
-            }
-            studentEditor = { userInput, read, original: JSON.stringify(initial.map(item => ({
-                name: item.name ?? '', relationship: item.relationship ?? '', phone: item.phone ?? '', email: item.email || null
-            }))) };
+            fields.append(element('p','form-hint full','Los contactos de emergencia y tutores se administran en Usuarios o Mi perfil.'));
+            renderContactSummary(row?.user);
+            studentEditor = { userInput };
         }
 
         function renderEnrollments(row, options, editable) {
@@ -1090,7 +1022,7 @@
             if (current.resource === 'memberships') return membershipPayload();
             const data = {};
             const dirtyGroups = new Set();
-            const groupValues = { address: {}, location: {}, emergency_contact: {} };
+            const groupValues = { address: {}, location: {} };
             for (const [key, { field, input }] of controls) {
                 if (input.readOnly) continue;
                 const value = normalizeInput(field, input.value);
@@ -1127,11 +1059,6 @@
                     data.location = { latitude: lat, longitude: lon };
                 }
             }
-            if (dirtyGroups.has('emergency_contact')) {
-                const contact = groupValues.emergency_contact;
-                if (Object.keys(contact).length && (!contact.name || !contact.phone)) throw new Error('Indica nombre y teléfono del contacto de emergencia.');
-                data.emergency_contact = Object.keys(contact).length ? contact : null;
-            }
             if (current.resource === 'teachers') {
                 if (!teacherEditor) throw new Error('No se pudieron cargar las opciones de profesor.');
                 const specialties = [...teacherEditor.specialtiesList.inputs].filter(([, input]) => input.checked).map(([id]) => id);
@@ -1148,20 +1075,18 @@
                     if (!studentEditor.userInput.value) throw new Error('Selecciona un usuario.');
                     data.user_id = studentEditor.userInput.value;
                 }
-                const guardians = studentEditor.read();
-                if (creating || JSON.stringify(guardians) !== studentEditor.original) data.guardians = guardians;
             }
             if (current.resource === 'groups') {
                 if (!groupEditor) throw new Error('No se pudieron cargar las opciones de grupo.');
                 Object.assign(data, groupEditor.read());
                 const next = { ...current.row, ...data };
                 if (next.minimum_age != null && next.maximum_age != null && next.minimum_age > next.maximum_age) throw new Error('La edad mínima no puede superar la máxima.');
-                if (next.start_date && next.end_date && next.start_date > next.end_date) throw new Error('La fecha de inicio no puede ser posterior a la de fin.');
             }
             if (data.timezone) {
                 try { new Intl.DateTimeFormat('es-MX', { timeZone: data.timezone }); }
                 catch { throw new Error('Indica una zona horaria válida, como America/Mexico_City.'); }
             }
+            if(current.resource==='users'&&contactsEditor){const contacts=contactsEditor.read();if(creating||JSON.stringify(contacts)!==contactsEditor.original)data.emergency_contacts=contacts;}
             if (current.resource === 'users' && creating && data.password && !data.email) throw new Error('Indica un correo para habilitar el acceso.');
             if (current.resource === 'users' && current.action === 'access') {
                 const enable = controls.get('has_access').input.value === 'true';
@@ -1196,6 +1121,7 @@
             teacherEditor = null;
             groupEditor = null;
             studentEditor = null;
+            contactsEditor = null;
             enrollmentEditor = null;
             operationEditor = null;
             unresolved = false;
@@ -1249,9 +1175,15 @@
                 else fields.append(element('p', 'form-hint full', 'Cargando usuarios y disciplinas…'));
             } else if (resource !== 'memberships') {
                 if (action === 'access') fields.append(element('p', 'form-hint full', 'Los cambios de acceso cierran las sesiones existentes. Un correo ya registrado no puede sustituirse.'));
-                if (action === 'view' && row.code === 'ADMIN') fields.append(element('p', 'form-hint full', 'El rol ADMIN del sistema está protegido y no puede editarse ni desactivarse.'));
+                if (resource==='roles' && row?.code === 'ADMIN') fields.append(element('p', 'form-hint full', 'El rol ADMIN no se elimina ni desactiva. Solo el superadministrador puede modificar los permisos.'));
                 const formFields = action === 'access' ? config[resource].accessFields : config[resource].fields;
-                for (const field of formFields) renderField(field, row, action === 'create');
+                for (const field of formFields) {
+                    if(resource==='roles'&&row?.code==='ADMIN'&&field.key&&field.key!=='permissions')continue;
+                    renderField(field, row, action === 'create');
+                }
+                if(resource==='users'&&['create','edit'].includes(action)){
+                    contactsEditor=window.NovaContacts.mount(fields,row?.emergency_contacts||[]);
+                }
             } else fields.append(element('p', 'form-hint full', 'Cargando usuarios, roles y centros deportivos…'));
 
             setBusy(false);

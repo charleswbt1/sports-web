@@ -7,11 +7,15 @@
   <title>Panel | Nova Sport</title>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/profile.css">
   <script src="/config.js" defer></script>
   <script src="js/api.js" defer></script>
   <script src="js/operations.js" defer></script>
+  <script src="js/contacts.js" defer></script>
   <script src="js/admin-forms.js" defer></script>
   <script src="js/workspace.js" defer></script>
+  <script src="js/profile.js" defer></script>
+  <script src="js/finance.js" defer></script>
   <script src="js/dashboard.js" defer></script>
 </head>
 <body class="dashboard-page">
@@ -25,10 +29,11 @@
           <span class="account-text"><small>Organización</small><strong id="header-org"></strong></span>
           <span aria-hidden="true" class="switch-chevron">⌄</span>
         </a>
-        <div class="account-user">
+        <a class="account-user profile-link" id="profile-link" href="#mi-perfil" title="Mi perfil" aria-label="Mi perfil">
           <span class="user-avatar" id="header-initials" aria-hidden="true"></span>
-          <span class="account-text"><strong id="header-user"></strong><small id="header-role"></small></span>
-        </div>
+          <span class="account-text"><strong id="header-user"></strong><small><span id="header-role"></span></small><small class="profile-link-text">Mi perfil ↗</small></span>
+          <span class="profile-mobile-label" aria-hidden="true">Mi perfil</span>
+        </a>
         <a href="#my_notifications" class="panel-button bell-button" id="notification-bell" aria-label="Notificaciones"><span aria-hidden="true">🔔</span><span id="notification-count" class="notification-count" hidden></span></a>
         <button type="button" id="panel-logout" class="panel-button panel-logout">Salir <span aria-hidden="true">↗</span></button>
       </div>
@@ -56,12 +61,15 @@
     <section id="overview-view" hidden></section>
     <section id="metrics-view" hidden></section>
     <section id="student-view" hidden></section>
+    <section id="profile-view" hidden></section>
+    <section id="group-charge-view" hidden></section>
 
     <section id="records-view" hidden aria-labelledby="records-heading">
       <div class="panel-page-heading records-heading">
         <div><p class="path-label"><a href="#inicio">Mi espacio</a> / <span id="records-crumb"></span></p><h1 id="records-heading" tabindex="-1"></h1><p id="records-description"></p></div>
         <div class="records-actions">
           <button class="panel-button" id="refresh-records" type="button"><span aria-hidden="true">↻</span> Actualizar</button>
+          <button class="panel-button" id="group-charge-button" type="button" hidden>+ Cargos por grupo</button>
           <button class="panel-button panel-button-blue" id="new-record" type="button" hidden>+ Nuevo registro</button>
         </div>
       </div>
@@ -72,6 +80,7 @@
           <div id="month-filter-wrap" class="select-box" hidden><label for="month-filter">Mes</label><input id="month-filter" type="month" aria-label="Filtrar por mes"></div>
           <p id="records-count" role="status"></p>
         </div>
+        <div id="advanced-filters" class="workspace-filters advanced-filters" hidden></div>
         <p id="records-status" class="table-status" role="status"></p>
         <div class="table-scroll" tabindex="0" aria-label="Registros de la consulta">
           <table id="records-table" hidden>
