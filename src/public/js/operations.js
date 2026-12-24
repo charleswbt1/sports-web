@@ -13,7 +13,7 @@
         my_notifications:{noun:'notificación'}
     };
     const has=resource=>Object.hasOwn(configs,resource);
-    const permission=(resource,action,profile)=>Array.isArray(profile?.organization?.permissions)&&profile.organization.permissions.includes(resource+'.'+action);
+    const permission=(resource,action,profile)=>window.NovaPermissions.has(profile,resource+'.'+action);
     function allowed(resource,action,profile,row){
         if(!has(resource)||!profile?.organization?.id||!profile?.user?.id)return false;
         if(resource==='my_notifications')return action==='view'||(action==='read'&&row?.is_read!==true);
@@ -21,9 +21,8 @@
         if(row?.organization_id&&row.organization_id!==org.id)return false;
         if(resource==='charges'){
             if(action==='view')return org.is_student===true||permission('charges','read',profile);
-            if(profile.user.is_super_admin!==true&&org.is_admin!==true)return false;
+            if(!permission('charges','all_groups',profile))return false;
         }
-        if(resource==='payments'&&profile.user.is_super_admin!==true&&org.is_admin!==true)return false;
         if(!config.center&&org.all_sports_centers!==true)return false;
         if(config.center&&row&&org.all_sports_centers!==true&&!(org.sports_center_ids||[]).includes(row.sports_center_id))return false;
         if(action==='create')return permission(resource,'create',profile);
@@ -164,7 +163,7 @@
             detail(fields,element,resource,row);return {canSave:action==='read',read:()=>({})};
         }
         if(action==='attendance'){
-            const editable=allowed(resource,'edit',profile,row)&&row.status!=='cancelled';
+            const editable=permission(resource,'attendance',profile)&&allowed(resource,'attendance',profile,row)&&row.state==='active'&&row.status!=='cancelled';
             const list=element('div','dialog-field full'),entries=[];
             const roster=Array.isArray(options.roster)?options.roster:[];
             list.append(element('p','form-hint',roster.length+' inscripciones en la lista.'));

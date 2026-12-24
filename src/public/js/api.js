@@ -150,6 +150,7 @@
 
         return {
             listRecords, getRecord,
+            membershipOptions:(action,user_id)=>request('/api/memberships/options?'+new URLSearchParams({action,...(user_id?{user_id}:{})})),
             recordFilters: resource=>request(pathFor(resource)+'/filters'),
             chargeHistory:id=>request(pathFor('charges')+'/history?'+new URLSearchParams({id})),
             previewGroup:data=>request('/api/charges/group-preview','POST',data),

@@ -4,6 +4,7 @@
 // Los permisos de la interfaz mejoran la navegación; la API valida cada operación.
 (function () {
     const operations = window.NovaOperations;
+    const access = window.NovaPermissions;
     const $ = id => document.getElementById(id);
     const element = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -22,15 +23,7 @@
                 { key: 'address.state', label: 'Estado', max: 200 },
                 { key: 'address.country', label: 'País', max: 200 }
     ];
-    const permissionModules = [
-        ['organizations', 'Organizaciones'], ['sports_centers', 'Centros deportivos'], ['users', 'Usuarios'],
-        ['roles', 'Roles'], ['memberships', 'Membresías'], ['students', 'Alumnos'], ['teachers', 'Profesores'],
-        ['disciplines', 'Disciplinas'], ['groups', 'Grupos'], ['class_sessions', 'Clases y asistencias'],
-        ['evaluations', 'Evaluaciones'], ['payment_plans', 'Planes de pago'], ['charges', 'Cargos'],
-        ['payments', 'Pagos'], ['events', 'Eventos'],
-        ['notifications', 'Notificaciones']
-    ];
-    const permissionActions = [['read', 'Consultar'], ['create', 'Crear'], ['update', 'Editar'], ['delete', 'Baja']];
+    const permissionActions = [['read','Consultar'],['create','Crear'],['update','Editar'],['delete','Baja / cancelar'],['manage_access','Acceso'],['attendance','Registrar asistencia'],['all_groups','Todos los grupos'],['read_all','Toda la agenda de centros autorizados']];
     const nameOf = user => [user.first_name, user.last_name, user.second_last_name].filter(Boolean).join(' ') || user.nick_name || user.id;
     const sameSet = (a, b) => a.length === b.length && a.every(value => b.includes(value));
     const asIds = value => Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string'))] : [];
@@ -144,9 +137,9 @@
     function allowed(resource, action, profile, row) {
         if (operations?.has(resource)) return operations.allowed(resource, action, profile, row);
         if (!Object.hasOwn(config, resource) || !profile?.organization?.id || !profile.user?.id) return false;
-        const isSuper = profile.user.is_super_admin === true;
+        const isSuper = access.global(profile);
         const org = profile.organization;
-        const permission = key => org.all_sports_centers === true && Array.isArray(org.permissions) && org.permissions.includes(key);
+        const permission = key => access.full(profile) && access.has(profile,key);
         if (resource === 'organizations') {
             if (action === 'create') return isSuper;
             if (action === 'edit') return isSuper || (row?.id === org.id && permission('organizations.update'));
@@ -196,17 +189,20 @@
             if (action === 'view') return read && !permission('disciplines.update');
         }
         if (resource === 'users') {
-            if (action === 'create' || action === 'edit') return isSuper;
-            if (action === 'access') return isSuper && row?.id !== profile.user.id && row?.is_super_admin !== true;
+            if (action === 'create') return isSuper || permission('users.create');
+            if (action === 'edit') return isSuper || (permission('users.update') && row?.can_edit === true);
+            if (action === 'access') return row?.id !== profile.user.id && row?.is_super_admin !== true && (isSuper || (permission('users.manage_access') && row?.can_manage_access===true));
         }
         if (resource === 'roles' || resource === 'memberships') {
             if (org.all_sports_centers !== true || (row?.organization_id && row.organization_id !== org.id)) return false;
-            if (resource === 'roles' && action === 'view') return permission('roles.read') && !isSuper;
-            if (!isSuper) return false;
-            if(resource==='roles'&&row?.code==='ADMIN')return action==='edit';
-            if (action === 'create' || action === 'edit') return true;
-            if (action === 'deactivate') return row?.state === 'active';
-            if (action === 'activate') return row?.state === 'inactive';
+            const manageable=isSuper||row?.can_manage===true;
+            if(action==='create')return permission(resource+'.create');
+            if(resource==='roles'&&action==='view')return permission('roles.read')&&!(manageable&&permission('roles.update'));
+            if(!manageable)return false;
+            if(action==='edit')return permission(resource+'.update')&&(resource!=='memberships'||row?.state==='active');
+            if(resource==='roles'&&row?.code==='ADMIN')return false; // plantilla base protegida
+            if(action==='deactivate')return row?.state==='active'&&permission(resource+'.delete');
+            if(action==='activate')return row?.state==='inactive'&&permission(resource+'.update');
         }
         return false;
     }
@@ -468,7 +464,7 @@
         function renderPermissions(row, creating) {
             const selected = new Set(asIds(row?.permissions));
             const block = element('div', 'dialog-field full');
-            const help = element('p', 'form-hint', 'Selecciona las acciones por módulo. Las operaciones reservadas al superadministrador siguen protegidas por la API.');
+            const help = element('p', 'form-hint', 'Selecciona las operaciones reales del sistema. Solo puedes conceder permisos que posees. Los alcances de organización y centros se mantienen.');
             const count = element('p', 'permission-count');
             count.setAttribute('role', 'status');
             const scroll = element('div', 'permission-scroll');
@@ -476,37 +472,51 @@
             const head = element('thead');
             const header = element('tr');
             header.append(element('th', '', 'Módulo'));
-            for (const [, label] of permissionActions) header.append(element('th', '', label));
+            for (const [, label] of permissionActions.slice(0,4)) header.append(element('th', '', label));
+            header.append(element('th','','Permisos especiales'));
             head.append(header);
             const body = element('tbody');
             function updateCount() {
                 count.textContent = [...permissionInputs.values()].filter(input => input.checked).length + ' permisos seleccionados';
             }
-            for (const [module, label] of permissionModules) {
+            for (const {module,label,actions} of (getProfile().organization.permission_catalog||[])) {
                 const tr = element('tr');
                 const title = element('th', '', label);
                 title.scope = 'row';
                 tr.append(title);
-                for (const [action, actionLabel] of permissionActions) {
-                    const key = module + '.' + action;
-                    const td = element('td');
-                    const check = element('input');
-                    check.type = 'checkbox';
-                    check.value = key;
-                    check.checked = !creating && selected.has(key);
-                    check.setAttribute('aria-label', actionLabel + ' ' + label);
-                    check.addEventListener('change', updateCount);
-                    permissionInputs.set(key, check);
-                    td.append(check);
+                function checkbox(action,actionLabel) {
+                    const key=module+'.'+action,check=element('input');
+                    check.type='checkbox';
+                    check.disabled=!access.canDelegate(getProfile(),key);
+                    check.value=key;
+                    check.checked=!creating&&selected.has(key);
+                    check.setAttribute('aria-label',actionLabel+' '+label);
+                    check.addEventListener('change',updateCount);
+                    permissionInputs.set(key,check);
+                    return check;
+                }
+                for(const [action,actionLabel] of permissionActions.slice(0,4)){
+                    const td=element('td');
+                    if(actions.includes(action))td.append(checkbox(action,actionLabel));
+                    else td.textContent='—';
                     tr.append(td);
                 }
+                const specials=element('td','permission-specials');
+                for(const [action,actionLabel] of permissionActions.slice(4)){
+                    if(!actions.includes(action))continue;
+                    const tag=element('label','permission-special');
+                    tag.append(checkbox(action,actionLabel),element('span','',actionLabel));
+                    specials.append(tag);
+                }
+                if(!specials.children.length)specials.textContent='—';
+                tr.append(specials);
                 body.append(tr);
             }
             table.append(head, body);
             scroll.append(table);
             block.append(help, count, scroll);
             if ([...selected].some(key => !permissionInputs.has(key))) {
-                block.append(element('small', '', 'Hay permisos antiguos que no aparecen en el catálogo; se conservan mientras no modifiques la selección.'));
+                block.append(element('small', '', 'Hay permisos obsoletos sin operación implementada. No conceden acceso y se retirarán al actualizar los permisos.'));
             }
             fields.append(block);
             updateCount();
@@ -561,7 +571,7 @@
                     userInput.append(option);
                 }
                 userWrap.append(label, userInput);
-                if (!eligibleUsers.length) userWrap.append(element('small', '', 'Primero registra un usuario activo desde Usuarios.'));
+                if (!eligibleUsers.length) userWrap.append(element('small', '', 'No hay usuarios disponibles. Registra un usuario desde Usuarios para completar su membresía.'));
             } else {
                 userInput = element('input');
                 userInput.id = 'membership-user';
@@ -1095,8 +1105,7 @@
             if (current.resource === 'roles') {
                 if (creating && data.code === 'ADMIN') throw new Error('El código ADMIN está reservado.');
                 const selected = [...permissionInputs].filter(([, input]) => input.checked).map(([key]) => key);
-                if(!creating)for(const key of asIds(current.row?.permissions))if(/^(announcements|audits)\.(read|create|update|delete)$/.test(key))selected.push(key);
-                const previous = asIds(current.row?.permissions).filter(key=>permissionInputs.has(key)||/^(announcements|audits)\.(read|create|update|delete)$/.test(key));
+                const previous = asIds(current.row?.permissions).filter(key=>permissionInputs.has(key));
                 if (creating || !sameSet(selected, previous)) data.permissions = selected;
             }
             if (current.resource === 'disciplines' && levelEditor) {
@@ -1130,7 +1139,7 @@
             const { noun } = operations?.has(resource) ? operations.configs[resource] : config[resource];
             const labels = { create: 'Registrar', edit: 'Editar', deactivate: 'Desactivar', activate: 'Reactivar', access: 'Administrar acceso de', view: 'Consultar', enrollments: 'Inscripciones de', attendance: 'Asistencia de', participants: 'Participantes de', read: 'Leer' };
             $('dialog-title').textContent = labels[action] + ' ' + noun;
-            const scoped = operations?.has(resource) || ['sports_centers', 'roles', 'memberships', 'disciplines', 'teachers', 'groups', 'students'].includes(resource);
+            const scoped = operations?.has(resource) || (resource === 'users' && ['create','edit','access'].includes(action) && !profile.user.is_super_admin) || ['sports_centers', 'roles', 'memberships', 'disciplines', 'teachers', 'groups', 'students'].includes(resource);
             const subject = row && (operations?.has(resource) ? row.name || row.title || row.concept || row.group_name || row.receipt_number || row.id : resource === 'users' ? nameOf(row) : ['teachers','students'].includes(resource) && row.user ? nameOf(row.user) : row.name || row.user_id || row.id);
             $('dialog-description').textContent = operations?.has(resource) && subject ? subject + ' · ' + getOrganizationName() : action === 'enrollments' ? subject + ' · ' + getOrganizationName() : scoped ? 'Organización: ' + getOrganizationName() : subject || 'Datos de ' + noun;
             const confirming = action === 'deactivate' || (action === 'activate' && resource !== 'memberships');
@@ -1173,9 +1182,14 @@
             } else if (resource === 'teachers') {
                 if (action === 'view') renderTeacher(row, { users: [], disciplines: [] }, false);
                 else fields.append(element('p', 'form-hint full', 'Cargando usuarios y disciplinas…'));
+            } else if (resource === 'users' && ['edit','access'].includes(action) && !profile.user.is_super_admin) {
+                fields.append(element('p', 'form-hint full', 'Cargando datos del usuario…'));
             } else if (resource !== 'memberships') {
                 if (action === 'access') fields.append(element('p', 'form-hint full', 'Los cambios de acceso cierran las sesiones existentes. Un correo ya registrado no puede sustituirse.'));
-                if (resource==='roles' && row?.code === 'ADMIN') fields.append(element('p', 'form-hint full', 'El rol ADMIN no se elimina ni desactiva. Solo el superadministrador puede modificar los permisos.'));
+                if (resource==='roles' && row?.code === 'ADMIN') fields.append(element('p', 'form-hint full', 'El rol base ADMIN conserva su código y nombre y no puede desactivarse. Sus permisos se administran como los demás.'));
+                if (resource === 'users' && action === 'create' && !profile.user.is_super_admin) {
+                    fields.append(element('p', 'form-hint full', 'El usuario quedará vinculado a esta organización. Asigna roles y centros desde Membresías con los permisos correspondientes.'));
+                }
                 const formFields = action === 'access' ? config[resource].accessFields : config[resource].fields;
                 for (const field of formFields) {
                     if(resource==='roles'&&row?.code==='ADMIN'&&field.key&&field.key!=='permissions')continue;
@@ -1204,12 +1218,34 @@
                     fields.replaceChildren();unresolved=true;error(err.message||'No se pudieron cargar las opciones.');
                 } finally {setBusy(false);}
             }
+            else if (resource === 'users' && ['edit','access'].includes(action) && !profile.user.is_super_admin) {
+                setBusy(true);
+                try {
+                    const detail = await api.getRecord('users', row.id);
+                    const latest = await api.me();
+                    if (latest?.user?.id !== current.userId || latest?.organization?.id !== current.orgId ||
+                        detail?.id !== row.id || !allowed(resource, action, latest, detail)) {
+                        setBusy(false); close(); onSessionChanged('El usuario o tus permisos ya no permiten esta edición.'); return;
+                    }
+                    current.row = detail;
+                    fields.replaceChildren();
+                    if(action==='access')fields.append(element('p','form-hint full','Los cambios de acceso cierran las sesiones existentes. Un correo ya registrado no puede sustituirse.'));
+                    for (const field of (action==='access'?config.users.accessFields:config.users.fields)) renderField(field, detail, false);
+                    if(action==='edit')contactsEditor = window.NovaContacts.mount(fields, detail.emergency_contacts || []);
+                } catch (err) {
+                    if (err.status === 401 || err.status === 403) {
+                        setBusy(false); close(); onSessionChanged(err.message || 'El acceso cambió.'); return;
+                    }
+                    fields.replaceChildren(); unresolved = true;
+                    error(err.message || 'No se pudieron cargar los datos del usuario.');
+                } finally { setBusy(false); }
+            }
             else if (['memberships', 'teachers', 'groups'].includes(resource) ||
                 (resource === 'students' && (action === 'create' || (action === 'enrollments' && !enrollmentEditor)))) {
                 setBusy(true);
                 try {
                     const values = resource === 'students' ? await api.studentOptions(action === 'enrollments' ? row.id : undefined) : resource === 'groups' ? await api.groupOptions() : resource === 'teachers' ? await api.teacherOptions() :
-                        await Promise.all(['users','roles','sports_centers'].map(key => api.listRecords(key)));
+                        await api.membershipOptions(action==='create'?'create':'update',row?.user_id);
                     const latest = await api.me();
                     if (latest?.user?.id !== current.userId || latest?.organization?.id !== current.orgId ||
                         !allowed(resource, action, latest, row)) {
@@ -1231,8 +1267,8 @@
                         if (!Array.isArray(values?.users) || !Array.isArray(values?.disciplines)) throw new Error('La API devolvió opciones inesperadas.');
                         renderTeacher(row, { users: valid(values.users), disciplines: valid(values.disciplines) }, action === 'create');
                     } else {
-                        if (!values.every(Array.isArray)) throw new Error('La API devolvió opciones inesperadas.');
-                        renderMembership(row, ...values.map(valid), action === 'create');
+                        if (![values.users,values.roles,values.centers].every(Array.isArray)) throw new Error('La API devolvió opciones inesperadas.');
+                        renderMembership(row, ...[values.users,values.roles,values.centers].map(valid), action === 'create');
                     }
                 } catch (err) {
                     if (err.status === 401 || err.status === 403) {
@@ -1295,6 +1331,7 @@
                 const latest = await api.me();
                 if (latest?.user?.id !== task.userId || latest?.organization?.id !== task.orgId ||
                     !allowed(task.resource, task.action, latest, task.row) ||
+                    (task.action==='attendance'&&!access.has(latest,'class_sessions.attendance')) ||
                     (task.action === 'enrollments' && !allowed('students', 'edit', latest, task.row))) {
                     setBusy(false);
                     close();

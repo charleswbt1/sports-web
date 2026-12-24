@@ -93,7 +93,7 @@
         avatar.setAttribute('aria-hidden', 'true');
         const identity = node('div', 'profile-identity');
         const name = node('h2', '', fullName(user));
-        const role = user.is_super_admin ? 'Superadministrador' : profile.organization.is_admin ? 'Administrador' : 'Cuenta de organización';
+        const role = window.NovaPermissions.roleLabel(profile);
         identity.append(name, node('p', '', role + ' · ' + organization));
         summary.append(avatar, identity);
 

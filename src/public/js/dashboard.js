@@ -2,6 +2,7 @@
 
 (function () {
     const api = window.NovaApi;
+    const access = window.NovaPermissions;
     const admin = window.NovaAdmin;
     const operations = window.NovaOperations;
     const workspace=window.NovaWorkspace;
@@ -110,11 +111,10 @@
         // Usuarios y organizaciones son globales únicamente para superadmin.
         if (module.global && current.user?.is_super_admin === true) return true;
         const context = current.organization;
-        return (!module.full || context.all_sports_centers === true) &&
-            Array.isArray(context.permissions) && context.permissions.includes(module.key + '.read');
+        return (!module.full || access.full(current)) && access.has(current,module.key + '.read');
     }
 
-    const canMetrics=(p=profile)=>p?.user?.is_super_admin===true||p?.organization?.is_admin===true;
+    const canMetrics=(p=profile)=>access.has(p,'metrics.read');
     function filterKey(module=active){return profile&&module?[profile.user.id,profile.organization.id,module.key].join(':'):null;}
     function rememberFilters(){const k=filterKey();if(k)savedFilters.set(k,{search:$('records-search').value,status:$('status-filter').value,month:$('month-filter').value});}
     function restoreFilters(module){const f=savedFilters.get(filterKey(module));if(f){$('records-search').value=f.search;$('status-filter').value=f.status;$('month-filter').value=f.month;}}
@@ -214,7 +214,7 @@
         text('header-org', org);
         text('header-user', name);
         text('header-initials', initials(name));
-        text('header-role', profile.user.is_super_admin === true ? 'Superadministrador' : profile.organization.is_admin?'Administrador':'Cuenta de organización');
+        text('header-role', access.roleLabel(profile));
         $('panel-account').hidden = false;
     }
 
@@ -255,7 +255,7 @@
 
     function actionsFor(row) {
         const actions=admin.rowActions(active.key,profile,row).filter(a=>!(active.key==='class_sessions'&&a==='view'));
-        if(active.key==='charges')actions.unshift('history');
+        if(active.key==='charges'&&(row.user_id===profile.user.id||access.has(profile,'payments.read')))actions.unshift('history');
         if(active.key==='students'&&actions.includes('view')){actions.splice(actions.indexOf('view'),1,'expediente');}
         if(active.key==='charges'&&row.state==='active'&&['pending','partial'].includes(row.status)&&Number(row.balance)>0&&admin.allowed('payments','create',profile,row))actions.unshift('abono');
         return actions;
@@ -417,7 +417,8 @@
             }
             if (latest.user?.id !== beforeUser || latest.organization.id !== beforeOrg ||
                 !canRead(module, latest) || (latest.organization.all_sports_centers !== profile.organization.all_sports_centers) ||
-                JSON.stringify(latest.organization.sports_center_ids || []) !== JSON.stringify(profile.organization.sports_center_ids || [])) {
+                JSON.stringify(latest.organization.sports_center_ids || []) !== JSON.stringify(profile.organization.sports_center_ids || []) ||
+                JSON.stringify(latest.organization.permissions || []) !== JSON.stringify(profile.organization.permissions || [])) {
                 setLoading('Tu acceso cambió', 'Actualiza el panel para consultar el contexto vigente.', true);
                 return;
             }

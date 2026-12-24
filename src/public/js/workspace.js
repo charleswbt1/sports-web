@@ -16,7 +16,7 @@
         const h=el('div','panel-page-heading');const left=el('div');left.append(el('p','path-label','Mi espacio / '+crumb),el('h1','',title));h.append(left);return h;
     }
     function contextSame(a,b){return a?.user?.id===b?.user?.id&&a?.organization?.id===b?.organization?.id&&a.organization.all_sports_centers===b.organization.all_sports_centers&&
-        JSON.stringify(a.organization.permissions||[])===JSON.stringify(b.organization.permissions||[])&&JSON.stringify(a.organization.sports_center_ids||[])===JSON.stringify(b.organization.sports_center_ids||[])&&a.organization.is_admin===b.organization.is_admin;}
+        JSON.stringify(a.organization.permissions||[])===JSON.stringify(b.organization.permissions||[])&&JSON.stringify(a.organization.sports_center_ids||[])===JSON.stringify(b.organization.sports_center_ids||[]);}
     async function verify(profile,live){if(!live())return false;const latest=await api.me();if(!live())return false;if(!contextSame(profile,latest))throw new Error('Tu sesión o permisos cambiaron. Actualiza la página.');return true;}
     function selectControl(label,values,current,onChange){
         const wrap=el('label','workspace-select',label),input=el('select');const all=el('option','','Todos');all.value='';input.append(all);
@@ -63,9 +63,9 @@
         body.replaceChildren(meta);actions.replaceChildren(button('Cerrar',closeActivity));
         const run=(resource,action,ref)=>{closeActivity();open(resource,action,ref);};
         if(item.kind==='class'){
-            if(item.id&&ops.allowed('class_sessions','view',profile,item))actions.append(button('Consultar clase',()=>run('class_sessions','view',item.id)));
-            if(item.id&&item.status!=='cancelled'&&ops.allowed('class_sessions','attendance',profile,item))actions.append(button('Asistencia',()=>run('class_sessions','attendance',item.id),'panel-button panel-button-blue'));
-            if(!item.id&&ops.allowed('class_sessions','create',profile,{organization_id:profile.organization.id,sports_center_id:item.sports_center_id}))actions.append(button('Registrar clase',()=>run('class_sessions','create',{group_id:item.group_id,date:item.date,start_time:item.start_time,end_time:item.end_time,sports_center_id:item.sports_center_id,organization_id:profile.organization.id}),'panel-button panel-button-blue'));
+            if(item.can_operate&&item.id&&ops.allowed('class_sessions','view',profile,item))actions.append(button('Consultar clase',()=>run('class_sessions','view',item.id)));
+            if(item.can_operate&&item.id&&item.status!=='cancelled'&&ops.allowed('class_sessions','attendance',profile,item))actions.append(button('Asistencia',()=>run('class_sessions','attendance',item.id),'panel-button panel-button-blue'));
+            if(item.can_operate&&!item.id&&ops.allowed('class_sessions','create',profile,{organization_id:profile.organization.id,sports_center_id:item.sports_center_id}))actions.append(button('Registrar clase',()=>run('class_sessions','create',{group_id:item.group_id,date:item.date,start_time:item.start_time,end_time:item.end_time,sports_center_id:item.sports_center_id,organization_id:profile.organization.id}),'panel-button panel-button-blue'));
         }else{
             if(ops.allowed('events','view',profile,item))actions.append(button('Consultar evento',()=>run('events','view',item.id)));
             if(ops.allowed('events','participants',profile,item))actions.append(button('Participantes',()=>run('events','participants',item.id),'panel-button panel-button-blue'));
